@@ -16,9 +16,9 @@ Run these from the project root:
 List of tasks that have been integrated with our code.
 
 ```bash
-python3 -m examples.mnistAdd.mnist
+python3 -m examples.mnistAdd.mnist --accStep 4 --val
 python3 -m examples.add2x2.train
-python3 -m examples.member3.train
+python3 -m examples.member3.train --accStep 4 --val
 python3 -m examples.member5.train
 python3 -m examples.card_arithmetic.train --image_dir examples/card_arithmetic/data
 python3 -m examples.card_arithmetic.train --image_dir examples/card_arithmetic/data --variant sum_3

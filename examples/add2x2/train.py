@@ -1,14 +1,26 @@
 import os
 import sys
+import argparse
 
 sys.path.append('../../')
 import time
-
+import math
 import torch
 
 from examples.add2x2.dataGen import dataList, obsList, testLoader
 from examples.add2x2.network import Net
 from neurasp import NeurASP
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--accStep', type=int, default=0)
+parser.add_argument('--val', action='store_true')
+args = parser.parse_args()
+accStep = math.inf if args.accStep == -1 else args.accStep
+
+valDataset, gpu = None, None
+if args.val:
+    accStep, gpu = 1, True
+    valDataset = testLoader
 
 startTime = time.time()
 
@@ -30,7 +42,7 @@ m = Net()
 nnMapping = {'digit': m}
 optimizers = {'digit': torch.optim.Adam(m.parameters(), lr=0.001)}
 
-NeurASPobj = NeurASP(dprogram, nnMapping, optimizers)
+NeurASPobj = NeurASP(dprogram, nnMapping, optimizers, gpu=gpu)
 
 dataset = list(zip(dataList, obsList))
 
@@ -45,7 +57,8 @@ except OSError:
     pass
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=3, bar=True, task='add2x2')
+NeurASPobj.learn(dataset, epoch=3, storeSM=False, bar=True, task='add2x2', \
+                valDataset=valDataset, accStep=accStep)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)
 print(f'Test Acc: {acc:0.2f}%')

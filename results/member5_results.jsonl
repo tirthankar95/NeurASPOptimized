@@ -1,0 +1,4 @@
+{"algorithm": "NeurASP", "dataset": "list", "task": "member5", "seed": "unknown", "epoch": 0, "step": 1, "batch_size": "unknown", "digit_lr": 0.001, "digit_weight_decay": 0, "downstream_train_accuracy": 0.30666666666666664}
+{"algorithm": "NeurASP", "dataset": "list", "task": "member5", "seed": "unknown", "epoch": 2, "step": 60, "batch_size": "unknown", "digit_lr": 0.001, "digit_weight_decay": 0, "downstream_train_accuracy": 0.9053333333333333}
+{"algorithm": "NeurASP", "dataset": "list", "task": "member5", "seed": "unknown", "epoch": 0, "step": 1, "batch_size": "unknown", "digit_lr": 0.001, "digit_weight_decay": 0, "downstream_train_accuracy": 0.36933333333333335}
+{"algorithm": "NeurASP", "dataset": "list", "task": "member5", "seed": "unknown", "epoch": 2, "step": 60, "batch_size": "unknown", "digit_lr": 0.001, "digit_weight_decay": 0, "downstream_train_accuracy": 0.9063333333333333}
