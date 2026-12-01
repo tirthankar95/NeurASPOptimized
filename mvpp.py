@@ -14,7 +14,7 @@ class MVPP:
     def __init__(self, program, k=1, eps=0.000001):
         self.k = k
         self.eps = eps
-
+        self.wt = 0.0  # Initialize the weight factor for threshold calculation
         # each element in self.parameters is a list of probabilities
         self.parameters = []
         # each element in self.learnable is a list of Boolean values
@@ -270,6 +270,7 @@ class MVPP:
             prob += self.prob_of_interpretation(I)
         return prob
 
+
     def gradient(self, ruleIdx, atomIdx, obs):
         net_confs = torch.stack(self.parameters)
         models = self.find_k_SM_under_obs(obs, k=3)
@@ -281,7 +282,69 @@ class MVPP:
         gradient = (p_obs_i - p_obs_j) / p_obs
         return gradient.item()
 
-    def mvppLearnRule(self, models, probs, num_out):
+
+    def mvppLearnRule(self, models, probs, num_out, type='semantic'):
+        '''
+        Two types
+        1. log_like: Use the log-likelihood method for learning.
+        2. log_entropy: Use the log-entropy method for learning.
+        3. semantic: Use the semantic method for learning.
+
+        @param models: List of stable models
+        @param probs: List of probabilities corresponding to each model
+        @param num_out: Number of outputs for the rule
+        '''
+        if type == 'log_like':
+            return self.mvppLearnRuleLogLike(models, probs)
+        elif type == 'log_entropy':
+            return self.mvppLearnRuleLogEntropy(models, probs)
+        else:
+            return self.mvppLearnRuleSemantic(models, probs, num_out)
+
+
+    def mvppLearnRuleLogEntropy(self, models, probs, ewt = 0.8):
+        net_confs = torch.stack(self.parameters)  # (R, K)
+        semantic_grad = (1-ewt) * (1/net_confs) - ewt * (np.log(net_confs) + 1)
+        # Count frequency of each digit for every rule
+        frequencies = torch.zeros_like(net_confs)
+        frequencies.scatter_add_( # (R, k)
+            dim=1,
+            index=models.T,
+            src=torch.ones_like(models.T, dtype=net_confs.dtype)
+        )
+        # For atoms in models (frequency > 0): gradient = (1/p) * frequency
+        semantic_grad = semantic_grad * frequencies
+        return semantic_grad
+
+
+    MAX_SEMANTIC_GRAD = 1e20
+    def mvppLearnRuleLogLike(self, models, probs):
+        net_confs = torch.stack(self.parameters)  # (R, K)
+        semantic_grad = (1/net_confs).clamp(max=self.MAX_SEMANTIC_GRAD)
+        ## Eliminate stable models with low probabilities based on the threshold
+        th = probs.max() * self.wt 
+        self.wt += 1e-5
+        probs_index = probs < th
+        models = models[~probs_index]
+        ## Count frequency of each digit for every rule
+        frequencies = torch.zeros_like(net_confs)
+        frequencies.scatter_add_(
+            dim=1,
+            index=models.T,
+            src=torch.ones_like(models.T, dtype=net_confs.dtype)
+        )
+        # For atoms in models (frequency > 0): gradient = (1/p) * frequency
+        semantic_grad = semantic_grad * frequencies
+        return semantic_grad
+
+
+    def mvppLearnRuleSemantic(self, models, probs, num_out):
+        # # Eliminate stable models with low probabilities based on the threshold
+        th = probs.max() * self.wt 
+        self.wt += 1e-5
+        probs_index = probs < th
+        models = models[~probs_index]
+        probs = probs[~probs_index]
         net_confs = torch.stack(self.parameters) # K x R -> From model.
         num_rules, actual_num_out = net_confs.shape
         denominator = probs.sum()
@@ -310,22 +373,25 @@ class MVPP:
         gradients = (2.0 * histogram - totals.unsqueeze(1)) / denominator
         return gradients
 
-    def mvppLearn(self, models):
+
+    def mvppLearn(self, models, type="semantic"):
+        if type not in ["semantic", "log_like", "log_entropy"]:
+            raise ValueError(f"Unknown type: {type}")
         probs = self.prob_of_interpretation(models)
         if len(models) != 0:
-            return self.mvppLearnRule(models, probs, len(self.learnable[0]))
+            return self.mvppLearnRule(models, probs, len(self.learnable[0]), type)
         else:
             return [[0.0 for item in l] for l in self.parameters]
 
     # gradients are stored in numpy array instead of list
     # obs is a string
-    def gradients_one_obs(self, obs, opt=False):
+    def gradients_one_obs(self, obs, opt=False, type="semantic"):
         """Return an np-array denoting the gradients
         @param obs: a string for observation
         @param opt: a Boolean denoting whether we use optimal stable models instead of stable models
         """
         models = self.find_k_SM_under_obs(obs, k=0, opt=opt)
-        return self.mvppLearn(models)
+        return self.mvppLearn(models, type=type)
 
     # gradients are stored in numpy array instead of list
     def gradients_multi_obs(self, list_of_obs):

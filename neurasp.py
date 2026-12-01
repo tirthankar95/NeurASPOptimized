@@ -222,7 +222,7 @@ class NeurASP:
         return dmvpp.find_one_most_probable_SM_under_obs_noWC(obs=obs)
 
     def learn(self, dataset, epoch, lossFunc='semantic', method='exact', lr=0.01, opt=False, storeSM=True, accStep=0,
-            bar=False, seed='unknown', valDataset=None, task='unknown'):
+            bar=False, seed='unknown', valDataset=None, task='unknown', gradientType='semantic'):
         """
         @param dataset: a dataset consisting of inputs and observations,
                         each input is a dict, mapping terms to a tensor,
@@ -237,6 +237,7 @@ class NeurASP:
         @param seed: the seed that was used for random number generators, used when logging results
         @param valDataset: a dataset with validation labels for testing accuracies
         @param task: a string representing the name of the task, used when logging results
+        @param gradientType: a string in {'semantic', 'log_like', 'log_entropy'} denoting the gradient computation method
         """
 
         # Set info variables for logging
@@ -367,14 +368,14 @@ class NeurASP:
                             except KeyError:
                                 models = dmvpp.find_k_SM_under_obs(obs[b], k=0, opt=opt)
                                 self.stableModels[obs[b]] = models
-                            gradients = dmvpp.mvppLearn(models)
+                            gradients = dmvpp.mvppLearn(models, type=gradientType)
                         else:
                             if method == 'exact':
                                 # [TM] Probabilistic gradients are computed here for the discrete component.
-                                gradients = dmvpp.gradients_one_obs(obs[b], opt=opt)
+                                gradients = dmvpp.gradients_one_obs(obs[b], opt=opt, type=gradientType)
                             elif method == 'sampling':
                                 models = dmvpp.sample_obs(obs[b], num=10)
-                                gradients = dmvpp.mvppLearn(models)
+                                gradients = dmvpp.mvppLearn(models, type=gradientType)
                             else:
                                 print('Error: the method \'%s\' should be either \'exact\' or \'sampling\'', method)
 

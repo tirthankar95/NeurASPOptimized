@@ -9,6 +9,9 @@ from neurasp import NeurASP
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)
 parser.add_argument('--val', action='store_true')
+parser.add_argument('--gradientType', type=str, default='semantic', 
+                    choices=['semantic', 'log_like', 'log_entropy'],
+                    help='Gradient computation method for learning')
 args = parser.parse_args()
 accStep = math.inf if args.accStep == -1 else args.accStep
 
@@ -37,7 +40,7 @@ for i in range(1):
     print(f'Epoch {i+1}...')
     time1 = time.time()
     NeurASPobj.learn(dataset, epoch=1, storeSM=False, bar=True, task='mnistAdd', \
-                    valDataset=valDataset, accStep=accStep)
+                    valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
     time2 = time.time()
     acc, _ = NeurASPobj.testNN('digit', test_loader)
     print(f'Test Acc(Latent): {acc:0.2f}%')

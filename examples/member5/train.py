@@ -12,6 +12,9 @@ from examples.member5.network import Net
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)
 parser.add_argument('--val', action='store_true')
+parser.add_argument('--gradientType', type=str, default='semantic', 
+                    choices=['semantic', 'log_like', 'log_entropy'],
+                    help='Gradient computation method for learning')
 args = parser.parse_args()
 accStep = math.inf if args.accStep == -1 else args.accStep
 
@@ -57,7 +60,7 @@ except OSError:
 
 time1 = time.time()
 NeurASPobj.learn(dataset, epoch=3, storeSM=False, bar=True, task='member5', \
-                valDataset=valDataset, accStep=accStep)
+                valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)
 print(f'Test Acc: {acc:0.2f}%')
