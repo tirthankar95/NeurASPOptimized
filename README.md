@@ -16,14 +16,29 @@ Run these from the project root:
 List of tasks that have been integrated with our code.
 
 ```bash
-python3 -m examples.mnistAdd.mnist
+python3 -m examples.mnistAdd.train --accStep 4 --val
 python3 -m examples.add2x2.train
-python3 -m examples.member3.train
+python3 -m examples.member3.train --accStep 4 --val
 python3 -m examples.member5.train
 python3 -m examples.card_arithmetic.train --image_dir examples/card_arithmetic/data
 python3 -m examples.card_arithmetic.train --image_dir examples/card_arithmetic/data --variant sum_3
 python3 -m examples.card_arithmetic.train --image_dir examples/card_arithmetic/data --variant sum_4
 ```
+
+### Training Options
+
+- `--accStep N`: Controls how frequently accuracies are computed and printed during training. If N=0 (default), no intermediate accuracy testing occurs. If N>0, accuracy is tested at steps N, 2N, 4N, etc. (the step size doubles after each checkpoint). This applies to both the **downstream task** (symbolic reasoning) and the **latent task** (neural network predictions).
+
+- `--val`: When enabled, uses a validation dataset for accuracy testing during training. If not specified, the training set is used instead (slower). When `--val` is used, GPU is automatically enabled. The validation set is derived from the first 10% of the training data. Accuracy metrics are computed for:
+  - **Downstream accuracy**: end-to-end accuracy of the combined neuro-symbolic system
+  - **Neural network accuracy**: accuracy of individual neural network components (latent task)
+
+- `--gradientType {semantic|log_like|log_entropy}`: Specifies the gradient computation method for learning the semantic component (default: `semantic`).
+  - `semantic`: Uses the semantic/structured gradient method. Properly weights gradients by model probabilities.
+  - `log_like`: Uses the log-likelihood gradient method. Suitable when maximizing likelihood of observed stable models.
+  - `log_entropy`: Uses the log-entropy gradient method (currently a placeholder).
+  
+  Example: `python3 -m examples.member3.train --accStep 4 --val --gradientType log_like`
 
 ## Debugging
 
@@ -36,7 +51,7 @@ kill -9 $(lsof -t -i:5678)
 Start training under debugpy:
 
 ```bash
-python3 -m debugpy --listen 5678 --wait-for-client -m examples.mnistAdd.mnist
+python3 -m debugpy --listen 5678 --wait-for-client -m examples.mnistAdd.train
 python3 -m debugpy --listen 5678 --wait-for-client -m examples.add2x2.train
 python3 -m debugpy --listen 5678 --wait-for-client -m examples.member3.train
 python3 -m debugpy --listen 5678 --wait-for-client -m examples.member5.train

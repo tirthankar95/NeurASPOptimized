@@ -1,14 +1,27 @@
 import os
 import sys
-
+import argparse
 sys.path.append('../../')
 import time
-
+import math
 import torch
-
 from examples.member3.dataGen import dataList, obsList, testLoader
 from examples.member3.network import Net
 from neurasp import NeurASP
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--accStep', type=int, default=0)
+parser.add_argument('--val', action='store_true')
+parser.add_argument('--gradientType', type=str, default='semantic', 
+                    choices=['semantic', 'log_like', 'log_entropy'],
+                    help='Gradient computation method for learning')
+args = parser.parse_args()
+accStep = math.inf if args.accStep == -1 else args.accStep
+
+valDataset, gpu = None, None
+if args.val:
+    accStep, gpu = 1, True
+    valDataset = testLoader
 
 startTime = time.time()
 
@@ -32,7 +45,7 @@ m = Net()
 nnMapping = {'digit': m}
 optimizers = {'digit': torch.optim.Adam(m.parameters(), lr=0.001)}
 
-NeurASPobj = NeurASP(dprogram, nnMapping, optimizers)
+NeurASPobj = NeurASP(dprogram, nnMapping, optimizers, gpu=gpu)
 
 dataset = list(zip(dataList, obsList))
 
@@ -47,7 +60,8 @@ except OSError:
     pass
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=3, bar=True, task='member3')
+NeurASPobj.learn(dataset, epoch=1, storeSM=False, bar=True, task='member3', \
+                valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)
 print(f'Test Acc: {acc:0.2f}%')
