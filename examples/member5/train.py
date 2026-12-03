@@ -6,6 +6,7 @@ import time
 import math
 import torch
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 from examples.member5.dataGen import dataList, obsList, testLoader
 from examples.member5.network import Net
 
@@ -59,7 +60,7 @@ except OSError:
     pass
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=3, storeSM=False, bar=True, task='member5', \
+NeurASPobj.learn(dataset, epoch=3, stableModelHandler=StableModelHandler(task='member5'), bar=True, task='member5', \
                 valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)

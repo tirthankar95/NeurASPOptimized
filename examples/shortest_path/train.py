@@ -8,6 +8,7 @@ from dataGen import dataList, dataListTest, obsList, obsListTest
 from network import FC
 
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 startTime = time.time()
 
@@ -118,7 +119,7 @@ for idx, constraint in enumerate(combinations):
 for i in range(50):
     print(f'Continuously training for 10 epochs round {i+1}...')
     time1 = time.time()
-    NeurASPobj.learn(dataset, epoch=10, opt=True, bar=True, task='shortest_path')
+    NeurASPobj.learn(dataset, epoch=10, stableModelHandler=StableModelHandler(task='shortest_path'), opt=True, bar=True, task='shortest_path')
     time2 = time.time()
     NeurASPobj.testConstraint(datasetTest, mvppList=combinations)
     print("--- train time: %s seconds ---" % (time2 - time1))

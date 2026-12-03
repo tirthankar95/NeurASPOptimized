@@ -9,6 +9,7 @@ from dataGen import dataList, obsList, testLoader
 from network import Net
 
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 startTime = time.time()
 
@@ -64,7 +65,7 @@ except OSError:
     pass
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=3, bar=True, task='apply2x2')
+NeurASPobj.learn(dataset, epoch=3, stableModelHandler=StableModelHandler(task='apply2x2'), bar=True, task='apply2x2')
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('op', testLoader)
 print(f'Test Acc: {acc:0.2f}%')

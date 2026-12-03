@@ -14,6 +14,7 @@ from examples.card_arithmetic.dataset import CardArithmetic
 from examples.card_arithmetic.network import CardNet
 from mvpp import MVPP
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--variant', type=str, default='sum_2')
@@ -58,11 +59,12 @@ neural_mapping = {'card': network}
 optimizers = {'card': torch.optim.Adam(network.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)}
 neurasp_obj = NeurASP(program, neural_mapping, optimizers, gpu=not args.cpu)
 
-neurasp_obj.learn(dataloader, args.epochs, lr=args.learning_rate, accStep = args.checkpoint_freq, seed = seed,
+stableModelHandler = StableModelHandler(task=f'card_{args.variant}')
+neurasp_obj.learn(dataloader, args.epochs, stableModelHandler, lr=args.learning_rate, accStep = args.checkpoint_freq, seed = seed,
                 valDataset = val_dataloader, task = f'card_{args.variant}', bar=True)
 
 dmvpp = MVPP(neurasp_obj.mvpp['program'])
-down_acc, latent_accs = neurasp_obj.calculate_accuracies(test_dataloader, dmvpp)
+down_acc, latent_accs = neurasp_obj.calculate_accuracies(test_dataloader, dmvpp, stableModelHandler)
 print(f"Downstream test accuracy: {down_acc * 100:.2f}%.")
 results = {'algorithm': 'NeurASP', 'dataset': 'CardArithmetic', 'task': f'card_{args.variant}', 'seed': seed, 'epoch': args.epochs, 'step': 0,
         'batch_size': args.batch_size, 'downstream_test_accuracy': down_acc}

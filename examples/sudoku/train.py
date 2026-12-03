@@ -8,6 +8,7 @@ from dataGen import dataList, obsList, test_loader, train_loader
 from network import Sudoku_Net
 
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 startTime = time.time()
 
@@ -68,7 +69,7 @@ for i in range(41):
         print(f'\nContinuously Training for 100 Epochs -- Round {i} ...')
         time1 = time.time()
         # here alpha=1 means rules are not used in training, in other words, it's usual NN training with cross entropy loss
-        NeurASPobj.learn(dataset, epoch=100, lossFunc='cross', bar=True, task='sudoku')
+        NeurASPobj.learn(dataset, epoch=100, stableModelHandler=StableModelHandler(task='sudoku'), bar=True, task='sudoku')
         time2 = time.time()
         print("--- train time: %s seconds ---" % (time2 - time1))        
 

@@ -467,65 +467,6 @@ class MVPP:
             models = models + self.k_sample()
         return models
 
-    # it will generate at least num of samples that satisfy obs
-    def sample_obs(self, obs, num=50):
-        count = 0
-        models = []
-        while count < num:
-            asp_with_facts = self.asp
-            asp_with_facts += obs
-            clingo_control = Control(["0", "--warn=none"])
-            models_tmp = []
-            for ruleIdx,list_of_atoms in enumerate(self.pc):
-                tmp = np.random.choice(list_of_atoms, 1, p=self.parameters[ruleIdx])
-                asp_with_facts += tmp[0]+".\n"
-            clingo_control.add("base", [], asp_with_facts)
-            clingo_control.ground([("base", [])])
-            result = clingo_control.solve(on_model = lambda model: models_tmp.append(model.symbols(shown=True)))
-            if str(result) == "SAT":
-                models_tmp = [[str(atom) for atom in model] for model in models_tmp]
-                count += len(models_tmp)
-                models = models + models_tmp
-            elif str(result) == "UNSAT":
-                pass
-            else:
-                print("Error! The result of a clingo call is not SAT nor UNSAT!")
-        return models
-
-    # it will generate at least num of samples that satisfy obs
-    def sample_obs2(self, obs, num=50):
-        count = 0
-        models = []
-        candidate_sm = []
-        # we first find out all stable models that satisfy obs
-        program = self.pi_prime + obs
-        clingo_control = Control(['0', '--warn=none'])
-        clingo_control.add('base', [], program)
-        clingo_control.ground([('base', [])])
-        clingo_control.solve(None, lambda model: candidate_sm.append(model.symbols(shown=True)))
-        candidate_sm = [[str(atom) for atom in model] for model in candidate_sm]
-        probs = [self.prob_of_interpretation(model) for model in candidate_sm]
-
-        while count < num:
-            asp_with_facts = self.pi_prime
-            asp_with_facts += obs
-            clingo_control = Control(["0", "--warn=none"])
-            models_tmp = []
-            for ruleIdx,list_of_atoms in enumerate(self.pc):
-                tmp = np.random.choice(list_of_atoms, 1, p=self.parameters[ruleIdx])
-                asp_with_facts += tmp[0]+".\n"
-            clingo_control.add("base", [], asp_with_facts)
-            clingo_control.ground([("base", [])])
-            result = clingo_control.solve(on_model = lambda model: models_tmp.append(model.symbols(shown=True)))
-            if str(result) == "SAT":
-                models_tmp = [[str(atom) for atom in model] for model in models_tmp]
-                count += len(models_tmp)
-                models = models + models_tmp
-            elif str(result) == "UNSAT":
-                pass
-            else:
-                print("Error! The result of a clingo call is not SAT nor UNSAT!")
-        return models
 
     # we compute the gradients (numpy array) w.r.t. all probs in the ruleIdx-th rule
     # given models that satisfy obs

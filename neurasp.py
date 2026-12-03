@@ -3,7 +3,6 @@ import os
 import re
 import sys
 import torch
-import pickle
 import clingo
 import numpy as np
 from tqdm import tqdm
@@ -45,7 +44,6 @@ class NeurASP:
         self.mvpp = {'nnProb': [], 'atom': [], 'nnPrRuleNum': 0, 'program': ''}
         self.yoloInfo = []  # (beta version; used when e="yolo") a list for yolo neural network to make prediction, each element is of the form [m, t, domain]
         self.mvpp['program'], self.mvpp['program_pr'], self.mvpp['program_asp'] = self.parse(obs='')
-        self.stableModels = {}  # a dictionary of stable models, indexed by observations
 
     def constReplacement(self, t):
         """ Return a string obtained from t by replacing all c with v if '#const c=v.' is present
@@ -221,17 +219,17 @@ class NeurASP:
         dmvpp = MVPP(facts + mvppRules + mvpp)
         return dmvpp.find_one_most_probable_SM_under_obs_noWC(obs=obs)
 
-    def learn(self, dataset, epoch, lossFunc='semantic', method='exact', lr=0.01, opt=False, storeSM=True, accStep=0,
-            bar=False, seed='unknown', valDataset=None, task='unknown', gradientType='semantic'):
+    def learn(self, dataset, epoch, stableModelHandler, method='exact', lr=0.01, opt=False,
+            accStep=0, bar=False, seed='unknown', valDataset=None, task='unknown', gradientType='semantic'):
         """
         @param dataset: a dataset consisting of inputs and observations,
                         each input is a dict, mapping terms to a tensor,
                         each observation is a string, denoting a set of constraints
         @param epoch: an integer denoting the number of epochs
-        @param lossFunc: a string in {'semantic', 'cross'} or a loss function object in pytorch
-        @param method: a string in {'exact', 'sampling'} denoting whether the gradients are computed exactly or by sampling
+        @param stableModelHandler: a StableModelHandler used to get and store stable models; saved to file at the end of training
+        @param method: a string in {'exact', 'sampling'} denoting whether the gradients are computed from the stored
+                        stable models or from models sampled from the probabilistic rules
         @param lr: a real number between 0 and 1 denoting the learning rate for the probabilities in probabilistic rules
-        @param storeSM: a boolean denoting whether to store stable models rather than recompute them for each example
         @param accStep: an integer denoting the frequency of testing and printing the accuracy
         @param bar: a boolean value denoting whether to show a bar to visualize training process
         @param seed: the seed that was used for random number generators, used when logging results
@@ -251,16 +249,6 @@ class NeurASP:
         else:
             batch_size = 'unknown'
 
-        # If storeSM is true, we try to load stable models from the corresponding file
-        # Otherwise, we will save it into a file at the end of the first epoch
-        savePickle = False
-        if storeSM:
-            try:
-                with open(f'saved_models/{task}_stable_models.pkl', 'rb') as fp:
-                    self.stableModels = pickle.load(fp)
-                print("Using cached stable model file.")
-            except FileNotFoundError:
-                savePickle = True
         bestDownAcc = 0
 
         # Get the mvpp program by self.mvpp, so far self.mvpp['program'] is a string
@@ -295,7 +283,6 @@ class NeurASP:
 
                 # Step 1: get the output of each neural network and initialize the gradients
                 nnOutput = {}
-                latentLabels = {}
                 batchedOutputs = {}  # the un-split forward output per nn, used for a single backward() call
                 rowOffsets = {}  # row (in batchedOutputs[m]) at which each t's slice starts
                 '''
@@ -304,7 +291,6 @@ class NeurASP:
                 '''
                 for m in self.nnOutputs:
                     nnOutput[m] = {}
-                    latentLabels[m] = {}
                     rowOffsets[m] = {}
                     ts = list(self.nnOutputs[m])
                     dataTensors = []
@@ -312,8 +298,6 @@ class NeurASP:
                         # if data maps t to tuple (dataTensor, {'m': labelTensor})
                         if isinstance(data[t], tuple) or isinstance(data[t], list):
                             dataTensor = data[t][0]
-                            if m in data[t][1]:
-                                latentLabels[m][t] = data[t][1][m]
                         # if data maps t to dataTensor directly
                         else:
                             dataTensor = data[t]
@@ -343,90 +327,63 @@ class NeurASP:
                         rowOffsets[m][t] = offset
                         offset += size
 
-                if lossFunc == 'semantic':
-                    for b in range(len(obs)):
-                        # Replace the parameters in the MVPP program with nn outputs
-                        for ruleIdx in range(self.mvpp['nnPrRuleNum']):
-                            m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
-                            dmvpp.parameters[ruleIdx] = self.nnOutputs[m][t][b*self.e[m]+i]
-                            if len(dmvpp.parameters[ruleIdx].size()) == 0:
-                                # Prediction is a single number, signifying probability of being true
-                                # We transform it into a vector of 2 numbers: prob of true and prob of false
-                                dmvpp.parameters[ruleIdx] = torch.Tensor([dmvpp.parameters[ruleIdx],
-                                                                        1 - dmvpp.parameters[ruleIdx]])
+                for b in range(len(obs)):
+                    # Replace the parameters in the MVPP program with nn outputs
+                    for ruleIdx in range(self.mvpp['nnPrRuleNum']):
+                        m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
+                        dmvpp.parameters[ruleIdx] = self.nnOutputs[m][t][b*self.e[m]+i]
+                        if len(dmvpp.parameters[ruleIdx].size()) == 0:
+                            # Prediction is a single number, signifying probability of being true
+                            # We transform it into a vector of 2 numbers: prob of true and prob of false
+                            dmvpp.parameters[ruleIdx] = torch.Tensor([dmvpp.parameters[ruleIdx],
+                                                                    1 - dmvpp.parameters[ruleIdx]])
 
-                        # Replace the parameters for normal prob. rules in the MVPP program with updated probabilities
-                        if self.normalProbs:
-                            for ruleIdx, probs in enumerate(self.normalProbs):
-                                dmvpp.parameters[self.mvpp['nnPrRuleNum'] + ruleIdx] = torch.Tensor(probs)
+                    # Replace the parameters for normal prob. rules in the MVPP program with updated probabilities
+                    if self.normalProbs:
+                        for ruleIdx, probs in enumerate(self.normalProbs):
+                            dmvpp.parameters[self.mvpp['nnPrRuleNum'] + ruleIdx] = torch.Tensor(probs)
 
-                        # Compute the gradients
-                        dmvpp.normalize_probs()
-                        if storeSM:
-                            try:
-                                models = self.stableModels[obs[b]]
-                            except KeyError:
-                                models = dmvpp.find_k_SM_under_obs(obs[b], k=0, opt=opt)
-                                self.stableModels[obs[b]] = models
-                            gradients = dmvpp.mvppLearn(models, type=gradientType)
-                        else:
-                            if method == 'exact':
-                                # [TM] Probabilistic gradients are computed here for the discrete component.
-                                gradients = dmvpp.gradients_one_obs(obs[b], opt=opt, type=gradientType)
-                            elif method == 'sampling':
-                                models = dmvpp.sample_obs(obs[b], num=10)
-                                gradients = dmvpp.mvppLearn(models, type=gradientType)
-                            else:
-                                print('Error: the method \'%s\' should be either \'exact\' or \'sampling\'', method)
+                    # Compute the gradients
+                    dmvpp.normalize_probs()
+                    if method == 'exact':
+                        # [TM] Probabilistic gradients are computed here for the discrete component.
+                        models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
+                    else:
+                        raise ValueError(f"method must be either 'exact' or 'sampling', got '{method}'")
+                    gradients = dmvpp.mvppLearn(models, type=gradientType)
 
-                        # Update parameters in neural networks
-                        for ruleIdx in range(self.mvpp['nnPrRuleNum']):
-                            m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
-                            row = rowOffsets[m][t] + b*self.e[m] + i
-                            if gradients[ruleIdx].size() == self.nnGradients[m][row].size():
-                                self.nnGradients[m][row] = -gradients[ruleIdx]
-                            else: # Handles binary n=1 cases
-                                # Neural net output shape does not match gradient shape
-                                # This is the case for binary predictions, so we only take the first entry of each gradient
-                                self.nnGradients[m][row] = -gradients[ruleIdx][0]
+                    # Update parameters in neural networks
+                    for ruleIdx in range(self.mvpp['nnPrRuleNum']):
+                        m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
+                        row = rowOffsets[m][t] + b*self.e[m] + i
+                        if gradients[ruleIdx].size() == self.nnGradients[m][row].size():
+                            self.nnGradients[m][row] = -gradients[ruleIdx]
+                        else: # Handles binary n=1 cases
+                            # Neural net output shape does not match gradient shape
+                            # This is the case for binary predictions, so we only take the first entry of each gradient
+                            self.nnGradients[m][row] = -gradients[ruleIdx][0]
 
-                    # Backpropagate calculated gradients: one backward() call per nn on its batched
-                    # (un-split) output, since backward() on multiple split views of the same tensor
-                    # would try to traverse the shared split node's graph more than once
-                    for m in nnOutput:
-                        batchedOutputs[m].backward(self.nnGradients[m].to(self.device))
-                else:
-                    # We use fully supervised loss with latent labels; accumulate into one loss per nn
-                    # so backward() is only called once per nn's batched output
-                    for m in latentLabels:
-                        losses = []
-                        for t in latentLabels[m]:
-                            if isinstance(lossFunc, str):
-                                if lossFunc == 'cross':
-                                    criterion = torch.nn.NLLLoss()
-                                    losses.append(criterion(torch.log(nnOutput[m][t].view(-1, self.n[m])),
-                                                    latentLabels[m][t].long().view(-1)))
-                            else:
-                                losses.append(lossFunc(nnOutput[m][t].view(-1, self.n[m]), latentLabels[m][t]))
-                        if losses:
-                            torch.stack(losses).sum().backward()
+                # Back propagate calculated gradients: one backward() call per nn on its batched
+                # (un-split) output, since backward() on multiple split views of the same tensor
+                # would try to traverse the shared split node's graph more than once
+                for m in nnOutput:
+                    batchedOutputs[m].backward(self.nnGradients[m].to(self.device))
 
                 # Update the parameters for every network, not just the last one seen above
                 for m in self.nnMapping:
                     self.optimizers[m].step()
                     self.optimizers[m].zero_grad()
 
-                # If using semantic loss, we update probabilities in normal prob. rules
-                if lossFunc == 'semantic':
-                    if self.normalProbs:
-                        gradientsNormal = gradients[self.mvpp['nnPrRuleNum']:].tolist()
-                        for ruleIdx, ruleGradients in enumerate(gradientsNormal):
-                            ruleIdxMVPP = self.mvpp['nnPrRuleNum'] + ruleIdx
-                            for atomIdx, b in enumerate(dmvpp.learnable[ruleIdxMVPP]):
-                                if b == True:
-                                    dmvpp.parameters[ruleIdxMVPP][atomIdx] += lr * ruleGradients[atomIdx]
-                        dmvpp.normalize_probs()
-                        self.normalProbs = dmvpp.parameters[self.mvpp['nnPrRuleNum']:]
+                # We update probabilities in normal prob. rules
+                if self.normalProbs:
+                    gradientsNormal = gradients[self.mvpp['nnPrRuleNum']:].tolist()
+                    for ruleIdx, ruleGradients in enumerate(gradientsNormal):
+                        ruleIdxMVPP = self.mvpp['nnPrRuleNum'] + ruleIdx
+                        for atomIdx, b in enumerate(dmvpp.learnable[ruleIdxMVPP]):
+                            if b == True:
+                                dmvpp.parameters[ruleIdxMVPP][atomIdx] += lr * ruleGradients[atomIdx]
+                    dmvpp.normalize_probs()
+                    self.normalProbs = dmvpp.parameters[self.mvpp['nnPrRuleNum']:]
 
                 # Calculate and print training accuracy every accStep steps
                 is_first_step = epochIdx == 0 and dataIdx == 0
@@ -443,7 +400,7 @@ class NeurASP:
                     if valDataset:
                         # Use validation set if it exists
                         valDataset = dataset[:int(len(dataset) * 0.1)]
-                        downAcc, latentAcc = self.calculate_accuracies(valDataset, dmvpp, storeSM, opt)
+                        downAcc, latentAcc = self.calculate_accuracies(valDataset, dmvpp, stableModelHandler, opt)
                         results['downstream_val_accuracy'] = downAcc
                         print(f"Downstream validation iteration {epochIdx * n + dataIdx + 1}: "
                             f"Accuracy: {downAcc * 100:.2f}%")
@@ -454,7 +411,7 @@ class NeurASP:
                                 print(f"Validation accuracy for {m} network: {latentAcc[m] * 100:.2f}%")
                     else:
                         # Otherwise using train set, which takes much longer
-                        downAcc, latentAcc = self.calculate_accuracies(dataset, dmvpp, storeSM, opt)
+                        downAcc, latentAcc = self.calculate_accuracies(dataset, dmvpp, stableModelHandler, opt)
                         results['downstream_train_accuracy'] = downAcc
                         print(f"Downstream train accuracy: {downAcc * 100:.2f}%")
                         print(f"Latent train accuracies: {latentAcc}%")
@@ -480,12 +437,8 @@ class NeurASP:
                     # Put networks back into train mode
                     for m in self.nnMapping:
                         self.nnMapping[m].train()
-        # Save the stable models in a pickle file
-        if savePickle:
-            if not os.path.isdir('saved_models'):
-                os.mkdir('saved_models')
-            with open(f'saved_models/{task}_stable_models.pkl', 'wb') as fp:
-                pickle.dump(self.stableModels, fp)
+        # Save the stable models computed during training
+        stableModelHandler.save()
 
 
     def testNN(self, nn, testLoader):
@@ -599,12 +552,12 @@ class NeurASP:
             print(
                 f'The accuracy for constraint {programIdx + 1} is {float(count[programIdx]) / len(dataset)}')
 
-    def calculate_accuracies(self, dataset, dmvpp, storeSM=True, opt=False):
+    def calculate_accuracies(self, dataset, dmvpp, stableModelHandler, opt=False):
         """
         Calculates latent and downstream accuracies of all neural networks in task.
         @param dataset: A dataset consisting of inputs and observations, and optionally latent labels
         @param dmvpp: The MVPP object used for the task
-        @param storeSM: Whether stable models are stored in a variable
+        @param stableModelHandler: A StableModelHandler used to get and store stable models
         @param opt: Whether clingo should be run in optimisation mode
         """
         latentAccuracies = {}
@@ -653,27 +606,16 @@ class NeurASP:
 
                 for b in range(len(obs)):
                     probs = []
-                    try:
-                        models = self.stableModels[obs[b]]
-                        for ruleIdx in range(self.mvpp['nnPrRuleNum']):
-                            m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
-                            if len(nnOutput[m][t][b*self.e[m]+i].size()) == 0:
-                                probs.append(int(nnOutput[m][t][b*self.e[m]+i] < 0.5))
-                            else:
-                                probs.append(nnOutput[m][t][b*self.e[m]+i].argmax())
-                    except KeyError:
-                        for ruleIdx in range(self.mvpp['nnPrRuleNum']):
-                            m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
-                            dmvpp.parameters[ruleIdx] = nnOutput[m][t][b*self.e[m]+i]
-                            if len(dmvpp.parameters[ruleIdx].size()) == 0:
-                                dmvpp.parameters[ruleIdx] = torch.Tensor([dmvpp.parameters[ruleIdx],
-                                                                        1 - dmvpp.parameters[ruleIdx]])
-                                probs.append(int(nnOutput[m][t][b*self.e[m]+i] < 0.5))
-                            else:
-                                probs.append(nnOutput[m][t][b*self.e[m]+i].argmax())
-                        models = dmvpp.find_k_SM_under_obs(obs[b], k=0, opt=opt)
-                        if storeSM:
-                            self.stableModels[obs[b]] = models
+                    for ruleIdx in range(self.mvpp['nnPrRuleNum']):
+                        m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
+                        dmvpp.parameters[ruleIdx] = nnOutput[m][t][b*self.e[m]+i]
+                        if len(dmvpp.parameters[ruleIdx].size()) == 0:
+                            dmvpp.parameters[ruleIdx] = torch.Tensor([dmvpp.parameters[ruleIdx],
+                                                                    1 - dmvpp.parameters[ruleIdx]])
+                            probs.append(int(nnOutput[m][t][b*self.e[m]+i] < 0.5))
+                        else:
+                            probs.append(nnOutput[m][t][b*self.e[m]+i].argmax())
+                    models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
 
                     predictions = torch.stack([torch.as_tensor(prob, dtype=torch.long) for prob in probs])
                     models = models.reshape(-1, len(probs))

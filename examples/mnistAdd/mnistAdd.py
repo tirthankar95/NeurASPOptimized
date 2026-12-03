@@ -14,6 +14,7 @@ from torch.utils.data import Dataset, Subset
 from torchvision.transforms import transforms
 
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 start_time = time.time()
 
@@ -78,7 +79,7 @@ dataset = list(zip(dataList, obsList))
 ########
 
 print('Start training for 1 epoch...')
-NeurASPobj.learn(dataset, epoch=1, storeSM=False, bar=True, task='mnistAdd')
+NeurASPobj.learn(dataset, epoch=1, stableModelHandler=StableModelHandler(task='mnistAdd'), bar=True, task='mnistAdd')
 
 device = torch.device('cpu')
 # check testing accuracy

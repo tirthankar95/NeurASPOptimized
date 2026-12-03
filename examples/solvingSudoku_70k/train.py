@@ -8,6 +8,7 @@ from dataGen import dataList, obsList, test_loader, train_loader
 from network import Sudoku_Net
 
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 startTime = time.time()
 
@@ -53,7 +54,7 @@ print('Initial test accuracy (whole board): {:0.2f}%\nInitial test accuracy (sin
 for i in range(100):
     print(f'Training for Epoch {i+1}...')
     time1 = time.time()
-    NeurASPobj.learn(dataset, epoch=1, storeSM=False, bar=True, task='solvingSudoku')
+    NeurASPobj.learn(dataset, epoch=1, stableModelHandler=StableModelHandler(task='solvingSudoku'), bar=True, task='solvingSudoku')
     time2 = time.time()
     acc, singleAcc = NeurASPobj.testNN('sol', train_loader)
     print(f'Train Acc (whole board): {acc:0.2f}%')

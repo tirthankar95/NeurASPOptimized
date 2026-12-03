@@ -5,6 +5,7 @@ import torch
 from examples.mnistAdd.dataGen import dataList, obsList, test_loader
 from examples.mnistAdd.network import Net
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)
@@ -39,7 +40,7 @@ dataset = list(zip(dataList, obsList))
 for i in range(1):
     print(f'Epoch {i+1}...')
     time1 = time.time()
-    NeurASPobj.learn(dataset, epoch=1, storeSM=False, bar=True, task='mnistAdd', \
+    NeurASPobj.learn(dataset, epoch=1, stableModelHandler=StableModelHandler(task='mnistAdd'), bar=True, task='mnistAdd', \
                     valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
     time2 = time.time()
     acc, _ = NeurASPobj.testNN('digit', test_loader)

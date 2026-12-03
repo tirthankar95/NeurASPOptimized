@@ -1,0 +1,86 @@
+"""
+Handles creating, loading, and storing stable models for a given task.
+
+Stable models are cached in saved_models/{task}_stable_models.pkl so that
+training does not have to re-run clingo for every observation on every run.
+"""
+import os
+import pickle
+
+
+class StableModelHandler:
+    def _load(self):
+        """Load the cache file if it exists. Returns True on success."""
+        try:
+            with open(self.path, 'rb') as fp:
+                self.stableModels = pickle.load(fp)
+            return True
+        except FileNotFoundError:
+            return False
+
+
+    def __init__(self, task, mvpp=None, observations=None, override=False, opt=False):
+        """
+        @param task: name of the task, used to build the cache file name
+        @param mvpp: an MVPP object used to generate stable models (needed when generating)
+        @param observations: iterable of observation strings to generate stable models for
+        @param override: if True, ignore any cached file, regenerate, and overwrite the cache
+        @param opt: if True, only keep optimal stable models (passed to find_k_SM_under_obs)
+        """
+        self.task = task
+        self.path = f'saved_models/{task}_stable_models.pkl'
+        self.stableModels = {}
+
+        if not override and self._load():
+            print("Using cached stable model file.")
+            return
+
+        # No cache: stable models are computed on demand by getStableModel; optionally pre-generate them here
+        if mvpp is not None and observations is not None:
+            self.generate(mvpp, observations, opt=opt)
+
+
+    def generate(self, mvpp, observations, opt=False):
+        """Compute stable models for each observation, similar to find_k_SM_under_obs with k=0."""
+        for obs in observations:
+            if obs not in self.stableModels:
+                self.stableModels[obs] = mvpp.find_k_SM_under_obs(obs, k=0, opt=opt)
+        return self.stableModels
+
+
+    def save(self):
+        """Write the stable models to the cache file."""
+        os.makedirs('saved_models', exist_ok=True)
+        with open(self.path, 'wb') as fp:
+            pickle.dump(self.stableModels, fp)
+
+
+    def hasStableModel(self, obs):
+        return obs in self.stableModels
+
+
+    def getStableModel(self, obs, mvpp=None, opt=False):
+        """
+        Return the stable models for obs. If they are not stored yet, compute them with
+        mvpp.find_k_SM_under_obs(obs, k=0, opt=opt) and store them.
+        """
+        if obs not in self.stableModels:
+            if mvpp is None:
+                raise KeyError(f"No stable models stored for observation: {obs}")
+            self.stableModels[obs] = mvpp.find_k_SM_under_obs(obs, k=0, opt=opt)
+        return self.stableModels[obs]
+
+
+    def compactStableModel(self, obs, probs, threshold=1e-6):
+        """
+        Remove low-probability stable models for an observation.
+        @param obs: the observation whose stable models to compact
+        @param probs: one probability per stored model, in the same order as the stored models
+        @param threshold: models with probability below this value are removed
+        """
+        models = self.stableModels[obs]
+        if len(models) != len(probs):
+            raise ValueError(f"Got {len(probs)} probabilities for {len(models)} stable models.")
+        kept = [m for m, p in zip(models, probs) if p >= threshold]
+        self.stableModels[obs] = kept
+        return kept

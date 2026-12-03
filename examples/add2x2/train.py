@@ -10,6 +10,7 @@ import torch
 from examples.add2x2.dataGen import dataList, obsList, testLoader
 from examples.add2x2.network import Net
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)
@@ -57,7 +58,7 @@ except OSError:
     pass
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=3, storeSM=False, bar=True, task='add2x2', \
+NeurASPobj.learn(dataset, epoch=3, stableModelHandler=StableModelHandler(task='add2x2'), bar=True, task='add2x2', \
                 valDataset=valDataset, accStep=accStep)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)

@@ -8,6 +8,7 @@ from dataGen import dataList, dataListTest, obsList, obsListTest
 from network import FC
 
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 startTime = time.time()
 
@@ -78,7 +79,7 @@ saveModelPath = 'data/model.pt'
 for i in range(20):
     print(f'Continuously training for 10 epochs round {i+1}...')
     time1 = time.time()
-    NeurASPobj.learn(dataset, epoch=10, opt=True, bar=True, task='most_reliable_path')
+    NeurASPobj.learn(dataset, epoch=10, stableModelHandler=StableModelHandler(task='most_reliable_path'), opt=True, bar=True, task='most_reliable_path')
     time2 = time.time()
     NeurASPobj.testConstraint(datasetTest, mvppList=[aspProgram])
     print("--- train time: %s seconds ---" % (time2 - time1))

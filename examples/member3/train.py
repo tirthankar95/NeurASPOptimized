@@ -8,6 +8,7 @@ import torch
 from examples.member3.dataGen import dataList, obsList, testLoader
 from examples.member3.network import Net
 from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)
@@ -60,7 +61,7 @@ except OSError:
     pass
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=1, storeSM=False, bar=True, task='member3', \
+NeurASPobj.learn(dataset, epoch=1, stableModelHandler=StableModelHandler(task='member3'), bar=True, task='member3', \
                 valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)
