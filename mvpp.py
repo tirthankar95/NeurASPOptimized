@@ -339,12 +339,12 @@ class MVPP:
 
 
     def mvppLearnRuleSemantic(self, models, probs, num_out):
-        # # Eliminate stable models with low probabilities based on the threshold
-        th = probs.max() * self.wt 
-        self.wt += 1e-5
-        probs_index = probs < th
-        models = models[~probs_index]
-        probs = probs[~probs_index]
+        # Eliminate stable models with low probabilities based on the threshold
+        # th = probs.max() * self.wt 
+        # self.wt += 1e-5
+        # probs_index = probs < th
+        # models = models[~probs_index]
+        # probs = probs[~probs_index]
         net_confs = torch.stack(self.parameters) # K x R -> From model.
         num_rules, actual_num_out = net_confs.shape
         denominator = probs.sum()

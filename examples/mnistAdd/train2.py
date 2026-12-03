@@ -1,19 +1,17 @@
 import os
-
 path = os.path.abspath(__file__)
 dir_path = os.path.dirname(path)
+
 import sys
-
 sys.path.append('../../')
-import time
 
+import time
 import torch
 import torchvision
-from network import Net, testNN
+from neurasp import NeurASP
 from torch.utils.data import Dataset, Subset
 from torchvision.transforms import transforms
-
-from neurasp import NeurASP
+from examples.mnistAdd.network import Net, testNN
 from stable_model_hndlr import StableModelHandler
 
 start_time = time.time()
@@ -90,5 +88,5 @@ device = torch.device('cpu')
 accuracy, singleAccuracy = testNN(model=m, testLoader=testLoader, device=device)
 # check training accuracy
 accuracyTrain, singleAccuracyTrain = testNN(model=m, testLoader=trainLoader, device=device)
-print(f'{accuracyTrain:0.2f}\t{accuracy:0.2f}')
+print(f'Train[{accuracyTrain:0.2f}]\tTest[{accuracy:0.2f}]')
 print('--- total time from beginning: %s seconds ---' % int(time.time() - start_time) )

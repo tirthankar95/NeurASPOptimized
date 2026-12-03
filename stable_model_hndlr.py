@@ -35,6 +35,8 @@ class StableModelHandler:
             print("Using cached stable model file.")
             return
 
+        print('Removing cached stable model file if it exists.')
+        os.remove(self.path) if os.path.exists(self.path) else None
         # No cache: stable models are computed on demand by getStableModel; optionally pre-generate them here
         if mvpp is not None and observations is not None:
             self.generate(mvpp, observations, opt=opt)
@@ -43,9 +45,16 @@ class StableModelHandler:
     def generate(self, mvpp, observations, opt=False):
         """Compute stable models for each observation, similar to find_k_SM_under_obs with k=0."""
         for obs in observations:
-            if obs not in self.stableModels:
-                self.stableModels[obs] = mvpp.find_k_SM_under_obs(obs, k=0, opt=opt)
+            self.getStableModel(obs, mvpp, opt=opt)
         return self.stableModels
+
+    def sortBySize(self, dataset, mvpp, opt=False):
+        """
+        Return the dataset sorted in ascending order of the number of stable models of each example's observation.
+        @param dataset: a list of (data, obs) pairs, where obs is a single observation string
+        @param mvpp: an MVPP object used to compute missing stable models
+        """
+        return sorted(dataset, key=lambda pair: len(self.getStableModel(pair[1], mvpp, opt=opt)))
 
 
     def save(self):

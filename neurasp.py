@@ -219,7 +219,7 @@ class NeurASP:
         dmvpp = MVPP(facts + mvppRules + mvpp)
         return dmvpp.find_one_most_probable_SM_under_obs_noWC(obs=obs)
 
-    def learn(self, dataset, epoch, stableModelHandler, method='exact', lr=0.01, opt=False,
+    def learn(self, dataset, epoch, stableModelHandler, lr=0.01, opt=False,
             accStep=0, bar=False, seed='unknown', valDataset=None, task='unknown', gradientType='semantic'):
         """
         @param dataset: a dataset consisting of inputs and observations,
@@ -227,8 +227,6 @@ class NeurASP:
                         each observation is a string, denoting a set of constraints
         @param epoch: an integer denoting the number of epochs
         @param stableModelHandler: a StableModelHandler used to get and store stable models; saved to file at the end of training
-        @param method: a string in {'exact', 'sampling'} denoting whether the gradients are computed from the stored
-                        stable models or from models sampled from the probabilistic rules
         @param lr: a real number between 0 and 1 denoting the learning rate for the probabilities in probabilistic rules
         @param accStep: an integer denoting the frequency of testing and printing the accuracy
         @param bar: a boolean value denoting whether to show a bar to visualize training process
@@ -345,11 +343,8 @@ class NeurASP:
 
                     # Compute the gradients
                     dmvpp.normalize_probs()
-                    if method == 'exact':
-                        # [TM] Probabilistic gradients are computed here for the discrete component.
-                        models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
-                    else:
-                        raise ValueError(f"method must be either 'exact' or 'sampling', got '{method}'")
+                    # [TM] Probabilistic gradients are computed here for the discrete component.
+                    models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
                     gradients = dmvpp.mvppLearn(models, type=gradientType)
 
                     # Update parameters in neural networks

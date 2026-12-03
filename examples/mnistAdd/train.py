@@ -2,9 +2,10 @@ import time
 import math
 import argparse
 import torch
-from examples.mnistAdd.dataGen import dataList, obsList, test_loader
+from examples.mnistAdd.dataGen import train_examples, make_batches, test_loader
 from examples.mnistAdd.network import Net
 from neurasp import NeurASP
+from mvpp import MVPP
 from stable_model_hndlr import StableModelHandler
 
 parser = argparse.ArgumentParser()
@@ -35,12 +36,19 @@ NeurASPobj = NeurASP(dprogram, nnMapping, optimizers, gpu=gpu)
 
 saveModelPath = 'examples/mnistAdd/data/model.pt'
 startTime = time.time()
+
+stableModelHandler = StableModelHandler(task='mnistAdd', override=False)
+# Sort the examples by number of stable models before batching, then use the same handler for training
+SORT_DATASET = False
+if SORT_DATASET:
+    sortedExamples = stableModelHandler.sortBySize(train_examples, MVPP(NeurASPobj.mvpp['program']))
+dataList, obsList = make_batches(train_examples)
 dataset = list(zip(dataList, obsList))
 
 for i in range(1):
     print(f'Epoch {i+1}...')
     time1 = time.time()
-    NeurASPobj.learn(dataset, epoch=1, stableModelHandler=StableModelHandler(task='mnistAdd'), bar=True, task='mnistAdd', \
+    NeurASPobj.learn(dataset, epoch=1, stableModelHandler=stableModelHandler, bar=True, task='mnistAdd', \
                     valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
     time2 = time.time()
     acc, _ = NeurASPobj.testNN('digit', test_loader)

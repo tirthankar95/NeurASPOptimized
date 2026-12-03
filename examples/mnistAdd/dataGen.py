@@ -1,4 +1,5 @@
 import os
+import random
 
 import torch
 import torchvision
@@ -30,13 +31,21 @@ test_loader = torch.utils.data.DataLoader(torchvision.datasets.MNIST(os.path.joi
 
 BATCH_SIZE = 50
 
-def collate(batch):
-    i1s, i2s, ls = zip(*batch)
-    return torch.stack(i1s), torch.stack(i2s), ls
+# One (data, obs) pair per training example, not batched yet so that they can be sorted first
+train_examples = []
+for i1, i2, l in train_dataset:
+    train_examples.append(({'i1': i1, 'i2': i2}, f':- not addition(i1, i2, {l}).'))
 
-train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True, collate_fn=collate)
-dataList = []
-obsList = []
-for i1, i2, ls in train_loader:
-    dataList.append({'i1': i1, 'i2': i2})
-    obsList.append([f':- not addition(i1, i2, {l}).' for l in ls])
+def make_batches(examples, batch_size=BATCH_SIZE):
+    """Shuffle (data, obs) pairs, then group them into batches. Returns dataList, obsList."""
+    # examples = random.sample(examples, len(examples))
+    dataList = []
+    obsList = []
+    for start in range(0, len(examples), batch_size):
+        chunk = examples[start:start + batch_size]
+        dataList.append({
+            'i1': torch.stack([data['i1'] for data, _ in chunk]),
+            'i2': torch.stack([data['i2'] for data, _ in chunk]),
+        })
+        obsList.append([obs for _, obs in chunk])
+    return dataList, obsList
