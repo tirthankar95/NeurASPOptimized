@@ -108,6 +108,12 @@ This repository provides 3 inference examples and 10 learning examples. Each exa
 - NeuroLog tasks: [add2x2](https://github.com/azreasoners/NeurASP/tree/master/examples/add2x2), [apply2x2](https://github.com/azreasoners/NeurASP/tree/master/examples/apply2x2), [member3](https://github.com/azreasoners/NeurASP/tree/master/examples/member3), [member5](https://github.com/azreasoners/NeurASP/tree/master/examples/member5)
 - [Card arithmetic](https://github.com/azreasoners/NeurASP/tree/master/examples/card_arithmetic)
 
+### Mathematical Model & Threshold Formulations
+Logic for selecting threshold.
+
+https://docs.google.com/document/d/1u8D9VESAszX4uDLvW1f3sT5cIj83nsb5umEKppLasrk/edit?usp=sharing
+
+
 ## Citation
 
 Please cite the original NeurASP paper:

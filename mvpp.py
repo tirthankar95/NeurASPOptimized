@@ -321,11 +321,11 @@ class MVPP:
     def mvppLearnRuleLogLike(self, models, probs):
         net_confs = torch.stack(self.parameters)  # (R, K)
         semantic_grad = (1/net_confs).clamp(max=self.MAX_SEMANTIC_GRAD)
-        ## Eliminate stable models with low probabilities based on the threshold
-        th = probs.max() * self.wt 
-        self.wt += 1e-5
-        probs_index = probs < th
-        models = models[~probs_index]
+        # # Eliminate stable models with low probabilities based on the threshold
+        # th = probs.max() * self.wt 
+        # self.wt += 1e-5
+        # probs_index = probs < th
+        # models = models[~probs_index]
         ## Count frequency of each digit for every rule
         frequencies = torch.zeros_like(net_confs)
         frequencies.scatter_add_(
@@ -339,7 +339,7 @@ class MVPP:
 
 
     def mvppLearnRuleSemantic(self, models, probs, num_out):
-        # Eliminate stable models with low probabilities based on the threshold
+        # # Eliminate stable models with low probabilities based on the threshold
         # th = probs.max() * self.wt 
         # self.wt += 1e-5
         # probs_index = probs < th

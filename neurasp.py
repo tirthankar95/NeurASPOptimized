@@ -220,7 +220,7 @@ class NeurASP:
         return dmvpp.find_one_most_probable_SM_under_obs_noWC(obs=obs)
 
     def learn(self, dataset, epoch, stableModelHandler, lr=0.01, opt=False,
-            accStep=0, bar=False, seed='unknown', valDataset=None, task='unknown', gradientType='semantic'):
+            accStep=0, bar=False, seed='unknown', valDataset=None, task='unknown', reduxStep=False, gradientType='semantic'):
         """
         @param dataset: a dataset consisting of inputs and observations,
                         each input is a dict, mapping terms to a tensor,
@@ -247,7 +247,58 @@ class NeurASP:
         else:
             batch_size = 'unknown'
 
-        bestDownAcc = 0
+        x_acc, bestDownAcc = None, 0
+        # Parameters used for compaction
+        total_data, compaction_step = len(dataset), 2
+        compaction_epoch = total_data // compaction_step
+        
+        def validate():
+            nonlocal bestDownAcc, valDataset
+            results = {'algorithm': 'NeurASP', 'dataset': dataset_name, 'task': task,
+                        'seed': seed, 'epoch': epochIdx, 'step': dataIdx + 1, 'batch_size': batch_size}
+            print(f"\nEpoch {epochIdx}, step {dataIdx}:")
+            for m in self.nnMapping:
+                results[f'{m}_lr'] = self.optimizers[m].param_groups[0]['lr']
+                results[f'{m}_weight_decay'] = self.optimizers[m].param_groups[0]['weight_decay']
+            if valDataset:
+                # Use validation set if it exists
+                valDataset = dataset[:int(len(dataset) * 0.1)]
+                downAcc, latentAcc = self.calculate_accuracies(valDataset, dmvpp, stableModelHandler, opt)
+                results['downstream_val_accuracy'] = downAcc
+                print(f"Downstream validation iteration {epochIdx * n + dataIdx}: "
+                    f"Accuracy: {downAcc * 100:.2f}%")
+                for m in latentAcc:
+                    if latentAcc[m] != 'unknown':
+                        # There exist latent accuracies
+                        results[f'{m}_nn_val_accuracy'] = latentAcc[m]
+                        print(f"Validation accuracy for {m} network: {latentAcc[m] * 100:.2f}%")
+            else:
+                # Otherwise using train set, which takes much longer
+                downAcc, latentAcc = self.calculate_accuracies(dataset, dmvpp, stableModelHandler, opt)
+                results['downstream_train_accuracy'] = downAcc
+                print(f"Downstream train accuracy: {downAcc * 100:.2f}%")
+                print(f"Latent train accuracies: {latentAcc}%")
+                for m in latentAcc:
+                    if latentAcc[m] != 'unknown':
+                        # There exist latent accuracies
+                        results[f'{m}_nn_train_accuracy'] = latentAcc[m]
+                        print(f"Train accuracy for {m} network: {latentAcc[m] * 100:.2f}%")
+            # Save the model with the best downstream accuracy
+            if not os.path.isdir('saved_models'):
+                os.mkdir('saved_models')
+            if downAcc > bestDownAcc:
+                bestDownAcc = downAcc
+                for m in self.nnMapping:
+                    torch.save(self.nnMapping[m].state_dict(), f'saved_models/{task}_{m}_{seed}.pth')
+            # Write results into JSON lines file
+            if not os.path.isdir('results'):
+                os.mkdir('results')
+            with open(f'results/{task}_results.jsonl', 'a') as f:
+                f.write(json.dumps(results) + "\n")
+            # Put networks back into train mode
+            for m in self.nnMapping:
+                self.nnMapping[m].train()
+            return downAcc
 
         # Get the mvpp program by self.mvpp, so far self.mvpp['program'] is a string
         dmvpp = MVPP(self.mvpp['program'])
@@ -278,14 +329,12 @@ class NeurASP:
                 '''
                 if isinstance(obs, str):
                     obs = [obs]
-
                 # Step 1: get the output of each neural network and initialize the gradients
                 nnOutput = {}
                 batchedOutputs = {}  # the un-split forward output per nn, used for a single backward() call
                 rowOffsets = {}  # row (in batchedOutputs[m]) at which each t's slice starts
                 '''
                 self.nnOutputs = {'card': {'p': None}}
-                
                 '''
                 for m in self.nnOutputs:
                     nnOutput[m] = {}
@@ -324,7 +373,9 @@ class NeurASP:
                         self.nnOutputs[m][t] = out.detach().to('cpu')
                         rowOffsets[m][t] = offset
                         offset += size
-
+                
+                
+                
                 for b in range(len(obs)):
                     # Replace the parameters in the MVPP program with nn outputs
                     for ruleIdx in range(self.mvpp['nnPrRuleNum']):
@@ -335,18 +386,20 @@ class NeurASP:
                             # We transform it into a vector of 2 numbers: prob of true and prob of false
                             dmvpp.parameters[ruleIdx] = torch.Tensor([dmvpp.parameters[ruleIdx],
                                                                     1 - dmvpp.parameters[ruleIdx]])
-
                     # Replace the parameters for normal prob. rules in the MVPP program with updated probabilities
                     if self.normalProbs:
                         for ruleIdx, probs in enumerate(self.normalProbs):
                             dmvpp.parameters[self.mvpp['nnPrRuleNum'] + ruleIdx] = torch.Tensor(probs)
-
                     # Compute the gradients
                     dmvpp.normalize_probs()
                     # [TM] Probabilistic gradients are computed here for the discrete component.
                     models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
                     gradients = dmvpp.mvppLearn(models, type=gradientType)
-
+                    if x_acc is not None:
+                        prob = dmvpp.prob_of_interpretation(models)
+                        norm_prob = prob / prob.sum() if prob.sum() != 0 else prob
+                        stableModelHandler.compactStableModel(obs[b], norm_prob, x_acc) 
+                        x_acc = None
                     # Update parameters in neural networks
                     for ruleIdx in range(self.mvpp['nnPrRuleNum']):
                         m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
@@ -357,18 +410,18 @@ class NeurASP:
                             # Neural net output shape does not match gradient shape
                             # This is the case for binary predictions, so we only take the first entry of each gradient
                             self.nnGradients[m][row] = -gradients[ruleIdx][0]
-
+                
+                
+                
                 # Back propagate calculated gradients: one backward() call per nn on its batched
                 # (un-split) output, since backward() on multiple split views of the same tensor
                 # would try to traverse the shared split node's graph more than once
                 for m in nnOutput:
                     batchedOutputs[m].backward(self.nnGradients[m].to(self.device))
-
                 # Update the parameters for every network, not just the last one seen above
                 for m in self.nnMapping:
                     self.optimizers[m].step()
                     self.optimizers[m].zero_grad()
-
                 # We update probabilities in normal prob. rules
                 if self.normalProbs:
                     gradientsNormal = gradients[self.mvpp['nnPrRuleNum']:].tolist()
@@ -380,58 +433,22 @@ class NeurASP:
                     dmvpp.normalize_probs()
                     self.normalProbs = dmvpp.parameters[self.mvpp['nnPrRuleNum']:]
 
+                # [TM] Compact stable models:
+                compaction_epoch -= 1
+                if reduxStep and compaction_epoch == 0:
+                    compaction_step = 2 * compaction_step
+                    compaction_epoch = total_data // compaction_step
+                    if total_data < compaction_step:
+                        compaction_epoch = total_data
+                    x_acc = validate()
+
                 # Calculate and print training accuracy every accStep steps
                 is_first_step = epochIdx == 0 and dataIdx == 0
-                is_acc_step = (dataIdx + 1) % accStep == 0 if accStep != 0 else False
+                is_acc_step = dataIdx % accStep == 0 if accStep != 0 else False
                 is_final_step = epochIdx == epoch - 1 and dataIdx == len(dataset) - 1
                 if accStep != 0 and (is_first_step or is_acc_step or is_final_step):
+                    _ = validate()
                     accStep *= 2
-                    results = {'algorithm': 'NeurASP', 'dataset': dataset_name, 'task': task,
-                                'seed': seed, 'epoch': epochIdx, 'step': dataIdx + 1, 'batch_size': batch_size}
-                    print(f"\nEpoch {epochIdx}, step {dataIdx + 1}:")
-                    for m in self.nnMapping:
-                        results[f'{m}_lr'] = self.optimizers[m].param_groups[0]['lr']
-                        results[f'{m}_weight_decay'] = self.optimizers[m].param_groups[0]['weight_decay']
-                    if valDataset:
-                        # Use validation set if it exists
-                        valDataset = dataset[:int(len(dataset) * 0.1)]
-                        downAcc, latentAcc = self.calculate_accuracies(valDataset, dmvpp, stableModelHandler, opt)
-                        results['downstream_val_accuracy'] = downAcc
-                        print(f"Downstream validation iteration {epochIdx * n + dataIdx + 1}: "
-                            f"Accuracy: {downAcc * 100:.2f}%")
-                        for m in latentAcc:
-                            if latentAcc[m] != 'unknown':
-                                # There exist latent accuracies
-                                results[f'{m}_nn_val_accuracy'] = latentAcc[m]
-                                print(f"Validation accuracy for {m} network: {latentAcc[m] * 100:.2f}%")
-                    else:
-                        # Otherwise using train set, which takes much longer
-                        downAcc, latentAcc = self.calculate_accuracies(dataset, dmvpp, stableModelHandler, opt)
-                        results['downstream_train_accuracy'] = downAcc
-                        print(f"Downstream train accuracy: {downAcc * 100:.2f}%")
-                        print(f"Latent train accuracies: {latentAcc}%")
-                        for m in latentAcc:
-                            if latentAcc[m] != 'unknown':
-                                # There exist latent accuracies
-                                results[f'{m}_nn_train_accuracy'] = latentAcc[m]
-                                print(f"Train accuracy for {m} network: {latentAcc[m] * 100:.2f}%")
-                    # Save the model with the best downstream accuracy
-                    if not os.path.isdir('saved_models'):
-                        os.mkdir('saved_models')
-                    if downAcc > bestDownAcc:
-                        bestDownAcc = downAcc
-                        for m in self.nnMapping:
-                            torch.save(self.nnMapping[m].state_dict(), f'saved_models/{task}_{m}_{seed}.pth')
-
-                    # Write results into JSON lines file
-                    if not os.path.isdir('results'):
-                        os.mkdir('results')
-                    with open(f'results/{task}_results.jsonl', 'a') as f:
-                        f.write(json.dumps(results) + "\n")
-
-                    # Put networks back into train mode
-                    for m in self.nnMapping:
-                        self.nnMapping[m].train()
         # Save the stable models computed during training
         stableModelHandler.save()
 

@@ -1,6 +1,7 @@
 import os
 import sys
 import argparse
+import logging
 sys.path.append('../../')
 import time
 import math
@@ -13,16 +14,32 @@ from stable_model_hndlr import StableModelHandler
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)
 parser.add_argument('--val', action='store_true')
+parser.add_argument('--redux', action='store_true')
 parser.add_argument('--gradientType', type=str, default='semantic', 
                     choices=['semantic', 'log_like', 'log_entropy'],
                     help='Gradient computation method for learning')
 args = parser.parse_args()
 accStep = math.inf if args.accStep == -1 else args.accStep
+reduxStep = math.inf
+
+class ColorFormatter(logging.Formatter):
+    COLORS = {logging.DEBUG: '\033[36m', logging.INFO: '\033[32m', logging.WARNING: '\033[33m',
+            logging.ERROR: '\033[31m', logging.CRITICAL: '\033[1;31m'}
+
+    def format(self, record):
+        color = self.COLORS.get(record.levelno, '')
+        return f"{color}{super().format(record)}\033[0m"
+
+handler = logging.StreamHandler()
+handler.setFormatter(ColorFormatter('%(levelname)s: %(message)s'))
+logger = logging.getLogger(__name__)
+logger.addHandler(handler)
+logger.setLevel(logging.INFO)
 
 valDataset, gpu = None, None
-if args.val:
-    accStep, gpu = 1, True
-    valDataset = testLoader
+if args.redux and args.val:
+    logger.warning('--redux and --val cannot be enabled together; --val is being overridden by --redux.')
+    args.val = False
 
 startTime = time.time()
 
@@ -47,13 +64,20 @@ nnMapping = {'digit': m}
 optimizers = {'digit': torch.optim.Adam(m.parameters(), lr=0.001)}
 
 NeurASPobj = NeurASP(dprogram, nnMapping, optimizers, gpu=gpu)
-
 dataset = list(zip(dataList, obsList))
 
+if args.val:
+    accStep, gpu = 1, True
+    valDataset = testLoader
+
+if args.redux:
+    accStep = 0
+    reduxStep, gpu = math.ceil(len(dataset)/32), True
+    valDataset = testLoader
+    
 ########
 # Start training and testing
 ########
-
 # remove the saved models to fairly check total training time
 try:
     os.remove('saved_models/member3_stable_models.pkl')

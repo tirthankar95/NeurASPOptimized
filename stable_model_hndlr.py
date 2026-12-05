@@ -5,6 +5,7 @@ Stable models are cached in saved_models/{task}_stable_models.pkl so that
 training does not have to re-run clingo for every observation on every run.
 """
 import os
+import torch
 import pickle
 
 
@@ -29,12 +30,12 @@ class StableModelHandler:
         """
         self.task = task
         self.path = f'saved_models/{task}_stable_models.pkl'
-        self.stableModels = {}
-
+        # Initialize the weight factor for threshold calculation
+        self.offset = 1e-15
+        self.stableModels, self.originalStableModels = {}, {}
         if not override and self._load():
             print("Using cached stable model file.")
             return
-
         print('Removing cached stable model file if it exists.')
         os.remove(self.path) if os.path.exists(self.path) else None
         # No cache: stable models are computed on demand by getStableModel; optionally pre-generate them here
@@ -47,6 +48,7 @@ class StableModelHandler:
         for obs in observations:
             self.getStableModel(obs, mvpp, opt=opt)
         return self.stableModels
+
 
     def sortBySize(self, dataset, mvpp, opt=False):
         """
@@ -78,18 +80,40 @@ class StableModelHandler:
                 raise KeyError(f"No stable models stored for observation: {obs}")
             self.stableModels[obs] = mvpp.find_k_SM_under_obs(obs, k=0, opt=opt)
         return self.stableModels[obs]
-
-
-    def compactStableModel(self, obs, probs, threshold=1e-6):
+    
+    
+    def getOriginalStableModel(self, obs, mvpp=None, opt=False):
+        """
+        Return the stable models for obs. If they are not stored yet, compute them with
+        mvpp.find_k_SM_under_obs(obs, k=0, opt=opt) and store them.
+        """
+        if obs not in self.stableModels:
+            if mvpp is None:
+                raise KeyError(f"No stable models stored for observation: {obs}")
+            self.stableModels[obs] = mvpp.find_k_SM_under_obs(obs, k=0, opt=opt)
+            if obs not in self.originalStableModels:
+                self.originalStableModels[obs] = self.stableModels[obs]
+        return self.stableModels[obs]
+    
+    
+    def compactStableModel(self, obs, probs, x_acc, type = 'linear'):
         """
         Remove low-probability stable models for an observation.
         @param obs: the observation whose stable models to compact
         @param probs: one probability per stored model, in the same order as the stored models
-        @param threshold: models with probability below this value are removed
+        @param x_acc: accuracy threshold for compacting stable models
+        @param type: type of thresholding to use ('linear', 'quadratic' supported)
         """
         models = self.stableModels[obs]
+        N = len(models)
+        if N == 1: 
+            return
+        x_acc = x_acc - 1/N
+        if type == 'linear':
+            th = (probs.max() - probs.min())/(1-1/N) * x_acc + (probs.min() - self.offset)
         if len(models) != len(probs):
             raise ValueError(f"Got {len(probs)} probabilities for {len(models)} stable models.")
-        kept = [m for m, p in zip(models, probs) if p >= threshold]
+        kept = torch.stack([m for m, p in zip(models, probs) if p >= th])
+        if kept.shape[0] < models.shape[0]:
+            print('Compacted...')
         self.stableModels[obs] = kept
-        return kept
