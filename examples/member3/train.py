@@ -20,7 +20,6 @@ parser.add_argument('--gradientType', type=str, default='semantic',
                     help='Gradient computation method for learning')
 args = parser.parse_args()
 accStep = math.inf if args.accStep == -1 else args.accStep
-reduxStep = math.inf
 
 class ColorFormatter(logging.Formatter):
     COLORS = {logging.DEBUG: '\033[36m', logging.INFO: '\033[32m', logging.WARNING: '\033[33m',
@@ -40,6 +39,15 @@ valDataset, gpu = None, None
 if args.redux and args.val:
     logger.warning('--redux and --val cannot be enabled together; --val is being overridden by --redux.')
     args.val = False
+
+dataset = list(zip(dataList, obsList))
+
+if args.val:
+    accStep, gpu = 1, True
+    valDataset = testLoader
+
+if args.redux:
+    valDataset = testLoader
 
 startTime = time.time()
 
@@ -64,17 +72,7 @@ nnMapping = {'digit': m}
 optimizers = {'digit': torch.optim.Adam(m.parameters(), lr=0.001)}
 
 NeurASPobj = NeurASP(dprogram, nnMapping, optimizers, gpu=gpu)
-dataset = list(zip(dataList, obsList))
 
-if args.val:
-    accStep, gpu = 1, True
-    valDataset = testLoader
-
-if args.redux:
-    accStep = 0
-    reduxStep, gpu = math.ceil(len(dataset)/32), True
-    valDataset = testLoader
-    
 ########
 # Start training and testing
 ########
@@ -86,7 +84,7 @@ except OSError:
 
 time1 = time.time()
 NeurASPobj.learn(dataset, epoch=1, stableModelHandler=StableModelHandler(task='member3'), bar=True, task='member3', \
-                valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
+                valDataset=valDataset, accStep=accStep, reduxStep=args.redux, gradientType=args.gradientType)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)
 print(f'Test Acc: {acc:0.2f}%')

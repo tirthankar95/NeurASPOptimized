@@ -283,7 +283,7 @@ class MVPP:
         return gradient.item()
 
 
-    def mvppLearnRule(self, models, probs, num_out, type='semantic'):
+    def mvppLearnRule(self, models, probs, num_out, type='semantic', reduxStep=False):
         '''
         Two types
         1. log_like: Use the log-likelihood method for learning.
@@ -295,14 +295,24 @@ class MVPP:
         @param num_out: Number of outputs for the rule
         '''
         if type == 'log_like':
-            return self.mvppLearnRuleLogLike(models, probs)
+            return self.mvppLearnRuleLogLike(models, probs, reduxStep=reduxStep)
         elif type == 'log_entropy':
-            return self.mvppLearnRuleLogEntropy(models, probs)
+            return self.mvppLearnRuleLogEntropy(models, probs, reduxStep=reduxStep)
         else:
-            return self.mvppLearnRuleSemantic(models, probs, num_out)
+            return self.mvppLearnRuleSemantic(models, probs, num_out, reduxStep=reduxStep)
 
 
-    def mvppLearnRuleLogEntropy(self, models, probs, ewt = 0.8):
+    def _prune_low_prob_models(self, models, probs):
+        # Eliminate stable models with low probabilities based on the threshold
+        th = probs.max() * self.wt
+        self.wt += 1e-5
+        probs_index = probs < th
+        return models[~probs_index], probs[~probs_index]
+
+
+    def mvppLearnRuleLogEntropy(self, models, probs, ewt = 0.8, reduxStep=False):
+        if not reduxStep:
+            models, probs = self._prune_low_prob_models(models, probs)
         net_confs = torch.stack(self.parameters)  # (R, K)
         semantic_grad = (1-ewt) * (1/net_confs) - ewt * (np.log(net_confs) + 1)
         # Count frequency of each digit for every rule
@@ -318,14 +328,11 @@ class MVPP:
 
 
     MAX_SEMANTIC_GRAD = 1e20
-    def mvppLearnRuleLogLike(self, models, probs):
+    def mvppLearnRuleLogLike(self, models, probs, reduxStep=False):
+        if not reduxStep:
+            models, probs = self._prune_low_prob_models(models, probs)
         net_confs = torch.stack(self.parameters)  # (R, K)
         semantic_grad = (1/net_confs).clamp(max=self.MAX_SEMANTIC_GRAD)
-        # # Eliminate stable models with low probabilities based on the threshold
-        # th = probs.max() * self.wt 
-        # self.wt += 1e-5
-        # probs_index = probs < th
-        # models = models[~probs_index]
         ## Count frequency of each digit for every rule
         frequencies = torch.zeros_like(net_confs)
         frequencies.scatter_add_(
@@ -338,13 +345,9 @@ class MVPP:
         return semantic_grad
 
 
-    def mvppLearnRuleSemantic(self, models, probs, num_out):
-        # # Eliminate stable models with low probabilities based on the threshold
-        # th = probs.max() * self.wt 
-        # self.wt += 1e-5
-        # probs_index = probs < th
-        # models = models[~probs_index]
-        # probs = probs[~probs_index]
+    def mvppLearnRuleSemantic(self, models, probs, num_out, reduxStep=False):
+        if not reduxStep:
+            models, probs = self._prune_low_prob_models(models, probs)
         net_confs = torch.stack(self.parameters) # K x R -> From model.
         num_rules, actual_num_out = net_confs.shape
         denominator = probs.sum()
@@ -374,12 +377,12 @@ class MVPP:
         return gradients
 
 
-    def mvppLearn(self, models, type="semantic"):
+    def mvppLearn(self, models, type="semantic", reduxStep=False):
         if type not in ["semantic", "log_like", "log_entropy"]:
             raise ValueError(f"Unknown type: {type}")
         probs = self.prob_of_interpretation(models)
         if len(models) != 0:
-            return self.mvppLearnRule(models, probs, len(self.learnable[0]), type)
+            return self.mvppLearnRule(models, probs, len(self.learnable[0]), type, reduxStep=reduxStep)
         else:
             return [[0.0 for item in l] for l in self.parameters]
 

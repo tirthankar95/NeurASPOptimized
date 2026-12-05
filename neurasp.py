@@ -394,7 +394,7 @@ class NeurASP:
                     dmvpp.normalize_probs()
                     # [TM] Probabilistic gradients are computed here for the discrete component.
                     models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
-                    gradients = dmvpp.mvppLearn(models, type=gradientType)
+                    gradients = dmvpp.mvppLearn(models, type=gradientType, reduxStep=reduxStep)
                     if x_acc is not None:
                         prob = dmvpp.prob_of_interpretation(models)
                         norm_prob = prob / prob.sum() if prob.sum() != 0 else prob
@@ -449,6 +449,7 @@ class NeurASP:
                 if accStep != 0 and (is_first_step or is_acc_step or is_final_step):
                     _ = validate()
                     accStep *= 2
+                    
         # Save the stable models computed during training
         stableModelHandler.save()
 
@@ -627,7 +628,7 @@ class NeurASP:
                             probs.append(int(nnOutput[m][t][b*self.e[m]+i] < 0.5))
                         else:
                             probs.append(nnOutput[m][t][b*self.e[m]+i].argmax())
-                    models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
+                    models = stableModelHandler.getOriginalStableModel(obs[b], dmvpp, opt=opt)
 
                     predictions = torch.stack([torch.as_tensor(prob, dtype=torch.long) for prob in probs])
                     models = models.reshape(-1, len(probs))
