@@ -1,7 +1,5 @@
-import os
-import sys
 import argparse
-sys.path.append('../../')
+import logging
 import time
 import math
 import torch
@@ -10,18 +8,43 @@ from stable_model_hndlr import StableModelHandler
 from examples.member5.dataGen import dataList, obsList, testLoader
 from examples.member5.network import Net
 
+
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)
 parser.add_argument('--val', action='store_true')
+parser.add_argument('--redux', action='store_true')
 parser.add_argument('--gradientType', type=str, default='semantic', 
                     choices=['semantic', 'log_like', 'log_entropy'],
                     help='Gradient computation method for learning')
 args = parser.parse_args()
 accStep = math.inf if args.accStep == -1 else args.accStep
 
+class ColorFormatter(logging.Formatter):
+    COLORS = {logging.DEBUG: '\033[36m', logging.INFO: '\033[32m', logging.WARNING: '\033[33m',
+            logging.ERROR: '\033[31m', logging.CRITICAL: '\033[1;31m'}
+
+    def format(self, record):
+        color = self.COLORS.get(record.levelno, '')
+        return f"{color}{super().format(record)}\033[0m"
+
+handler = logging.StreamHandler()
+handler.setFormatter(ColorFormatter('%(levelname)s: %(message)s'))
+logger = logging.getLogger(__name__)
+logger.addHandler(handler)
+logger.setLevel(logging.INFO)
+
 valDataset, gpu = None, None
+if args.redux and args.val:
+    logger.warning('--redux and --val cannot be enabled together; --val is being overridden by --redux.')
+    args.val = False
+
+dataset = list(zip(dataList, obsList))
+
 if args.val:
     accStep, gpu = 1, True
+    valDataset = testLoader
+
+if args.redux:
     valDataset = testLoader
 
 startTime = time.time()
@@ -52,16 +75,11 @@ dataset = list(zip(dataList, obsList))
 ########
 # Start training and testing
 ########
-
-# remove the saved models to fairly check total training time
-try:
-    os.remove('saved_models/member5_stable_models.pkl')
-except OSError:
-    pass
+stableModelHandler = StableModelHandler(task='member5', override=False)
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=3, stableModelHandler=StableModelHandler(task='member5'), bar=True, task='member5', \
-                valDataset=valDataset, accStep=accStep, gradientType=args.gradientType)
+NeurASPobj.learn(dataset, epoch=3, stableModelHandler=stableModelHandler, bar=True, task='member5', \
+                valDataset=valDataset, accStep=accStep, reduxStep=args.redux, gradientType=args.gradientType)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)
 print(f'Test Acc: {acc:0.2f}%')

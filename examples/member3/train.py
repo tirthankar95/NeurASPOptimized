@@ -1,8 +1,5 @@
-import os
-import sys
 import argparse
 import logging
-sys.path.append('../../')
 import time
 import math
 import torch
@@ -70,20 +67,15 @@ member(D,1) :-  check(D), not member(D,0).
 m = Net()
 nnMapping = {'digit': m}
 optimizers = {'digit': torch.optim.Adam(m.parameters(), lr=0.001)}
-
 NeurASPobj = NeurASP(dprogram, nnMapping, optimizers, gpu=gpu)
 
 ########
 # Start training and testing
 ########
-# remove the saved models to fairly check total training time
-try:
-    os.remove('saved_models/member3_stable_models.pkl')
-except OSError:
-    pass
+stableModelHandler = StableModelHandler(task='member3', override=False)
 
 time1 = time.time()
-NeurASPobj.learn(dataset, epoch=1, stableModelHandler=StableModelHandler(task='member3'), bar=True, task='member3', \
+NeurASPobj.learn(dataset, epoch=3, stableModelHandler=stableModelHandler, bar=True, task='member3', \
                 valDataset=valDataset, accStep=accStep, reduxStep=args.redux, gradientType=args.gradientType)
 print('--- total time for training: %s seconds ---' % int(time.time() - time1) )
 acc, _ = NeurASPobj.testNN('digit', testLoader)

@@ -33,8 +33,11 @@ BATCH_SIZE = 50
 
 # One (data, obs) pair per training example, not batched yet so that they can be sorted first
 train_examples = []
-for i1, i2, l in train_dataset:
-    train_examples.append(({'i1': i1, 'i2': i2}, f':- not addition(i1, i2, {l}).'))
+for idx in range(len(train_dataset)):
+    img1, img2, l = train_dataset[idx]
+    # The input id is the pair of MNIST image indices from train_data.txt, not the image tensors
+    in1, in2, _ = train_dataset.data[idx]
+    train_examples.append(({'i1': img1, 'i2': img2, 'id': (in1, in2)}, f':- not addition(i1, i2, {l}).'))
 
 def make_batches(examples, batch_size=BATCH_SIZE):
     """Shuffle (data, obs) pairs, then group them into batches. Returns dataList, obsList."""
@@ -46,6 +49,7 @@ def make_batches(examples, batch_size=BATCH_SIZE):
         dataList.append({
             'i1': torch.stack([data['i1'] for data, _ in chunk]),
             'i2': torch.stack([data['i2'] for data, _ in chunk]),
+            'id': [data['id'] for data, _ in chunk],
         })
         obsList.append([obs for _, obs in chunk])
     return dataList, obsList

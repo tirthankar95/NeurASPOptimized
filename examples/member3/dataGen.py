@@ -22,7 +22,8 @@ class MNIST_Member(Dataset):
 
     def __getitem__(self, index):
         i1, i2, i3, d, l = self.data[index]
-        return torch.cat((self.dataset[i1][0], self.dataset[i2][0], self.dataset[i3][0]), 0).unsqueeze(1), d, l
+        _key = str(i1) + '||' + str(i2) + '||' + str(i3) + '||' + str(d) + '||' + str(l)
+        return torch.cat((self.dataset[i1][0], self.dataset[i2][0], self.dataset[i3][0]), 0).unsqueeze(1), d, l, (i1, i2, i3), _key
 
 transform = transforms.Compose([transforms.ToTensor(), transforms.Normalize((0.1307,), (0.3081, ))])
 _BASE_DIR = os.path.dirname(__file__)
@@ -47,8 +48,11 @@ train_loader = torch.utils.data.DataLoader(trainDataset, batch_size=BATCH_SIZE, 
 dataList = []
 obsList = []
 
-for i, d, l in train_loader:
-    dataList.append({'i': i})
+for i, d, l, input_ids, _key in train_loader:
+    dataList.append({
+        'i': i,
+        'id': _key
+        })
     # group obs per batch so dataset = zip(dataList, obsList) pairs each batch of
     # images with the matching list of obs, not a single unrelated obs
     obsList.append([f':- not member({di},{li}).\ncheck({di}).' for di, li in zip(d, l)])

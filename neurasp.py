@@ -247,10 +247,7 @@ class NeurASP:
         else:
             batch_size = 'unknown'
 
-        x_acc, bestDownAcc = None, 0
-        # Parameters used for compaction
-        total_data, compaction_step = len(dataset), 2
-        compaction_epoch = total_data // compaction_step
+        x_acc, bestDownAcc = 0, 0
         
         def validate():
             nonlocal bestDownAcc, valDataset
@@ -310,6 +307,9 @@ class NeurASP:
 
         # we train for 'epoch' times of epochs
         for epochIdx in range(epoch):
+            # Parameters used for compaction
+            total_data, compaction_step = len(dataset), 2
+            compaction_epoch = total_data // compaction_step
             # for each training instance in the training data
             iterator = enumerate(tqdm(dataset)) if bar else enumerate(dataset)
             n = len(dataset)
@@ -329,6 +329,8 @@ class NeurASP:
                 '''
                 if isinstance(obs, str):
                     obs = [obs]
+                # Input ids (one per example) identify each example's stable models; None falls back to obs
+                input_ids = data.get('id') or [None] * len(obs)
                 # Step 1: get the output of each neural network and initialize the gradients
                 nnOutput = {}
                 batchedOutputs = {}  # the un-split forward output per nn, used for a single backward() call
@@ -393,13 +395,11 @@ class NeurASP:
                     # Compute the gradients
                     dmvpp.normalize_probs()
                     # [TM] Probabilistic gradients are computed here for the discrete component.
-                    models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt)
-                    gradients = dmvpp.mvppLearn(models, type=gradientType, reduxStep=reduxStep)
-                    if x_acc is not None:
-                        prob = dmvpp.prob_of_interpretation(models)
-                        norm_prob = prob / prob.sum() if prob.sum() != 0 else prob
-                        stableModelHandler.compactStableModel(obs[b], norm_prob, x_acc) 
-                        x_acc = None
+                    models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt, inputId=input_ids[b])
+                    if reduxStep:
+                        stableModelHandler.compactStableModel(obs[b], dmvpp.prob_of_interpretation(models), x_acc, inputId=input_ids[b])
+                        models = stableModelHandler.getStableModel(obs[b], dmvpp, opt=opt, inputId=input_ids[b])
+                    gradients = dmvpp.mvppLearn(models, type=gradientType)
                     # Update parameters in neural networks
                     for ruleIdx in range(self.mvpp['nnPrRuleNum']):
                         m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]

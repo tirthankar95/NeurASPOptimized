@@ -63,7 +63,7 @@ NeurASPobj = NeurASP(dprogram, nnMapping, optimizers, gpu=gpu)
 saveModelPath = 'examples/mnistAdd/data/model.pt'
 startTime = time.time()
 
-stableModelHandler = StableModelHandler(task='mnistAdd', override=True)
+stableModelHandler = StableModelHandler(task='mnistAdd', override=False)
 # Sort the examples by number of stable models before batching, then use the same handler for training
 SORT_DATASET = False
 if SORT_DATASET:

@@ -22,7 +22,8 @@ class MNIST_Member(Dataset):
 
     def __getitem__(self, index):
         i1, i2, i3, i4, i5, d, l = self.data[index]
-        return torch.cat((self.dataset[i1][0], self.dataset[i2][0], self.dataset[i3][0], self.dataset[i4][0], self.dataset[i5][0]), 0).unsqueeze(1), d, l
+        _key = str(i1) + '||' + str(i2) + '||' + str(i3) + '||' + str(d) + '||' + str(l)
+        return torch.cat((self.dataset[i1][0], self.dataset[i2][0], self.dataset[i3][0], self.dataset[i4][0], self.dataset[i5][0]), 0).unsqueeze(1), d, l, (i1, i2, i3, i4, i5), _key
 
 transform = transforms.Compose([transforms.ToTensor(), transforms.Normalize((0.1307,), (0.3081, ))])
 _BASE_DIR = os.path.dirname(__file__)
@@ -39,6 +40,9 @@ trainLoader = torch.utils.data.DataLoader(trainDataset, batch_size=BATCH_SIZE, s
 dataList = []
 obsList = []
 
-for images, d, l in trainLoader:
-    dataList.append({'i': images})
+for images, d, l, input_ids, _key in trainLoader:
+    dataList.append({
+        'i': images,
+        'id': _key
+        })
     obsList.append([f':- not member({d[i]},{l[i]}).\ncheck({d[i]}).' for i in range(len(d))])
