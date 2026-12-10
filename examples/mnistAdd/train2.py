@@ -134,7 +134,7 @@ startTime = time.time()
 stableModelHandler = StableModelHandler(task='mnistAdd2', override=False)
 
 print('Start training for 1 epoch...')
-NeurASPobj.learn(dataset, epoch=1, stableModelHandler=stableModelHandler, bar=True, task='mnistAdd2', \
+NeurASPobj.learn(dataset, epoch=5, stableModelHandler=stableModelHandler, bar=True, task='mnistAdd2', \
                 valDataset=valDataset, accStep=accStep, reduxStep=args.redux, gradientType=args.gradientType)
 
 device = torch.device('cpu')

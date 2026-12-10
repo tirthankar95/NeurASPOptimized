@@ -247,10 +247,15 @@ class NeurASP:
         else:
             batch_size = 'unknown'
 
+        if valDataset:
+            # 90/10 split: the first 10% is held out for validation and is not trained on
+            splitIdx = int(len(dataset) * 0.1)
+            valDataset, dataset = dataset[:splitIdx], dataset[splitIdx:]
+
         x_acc, bestDownAcc = 0, 0
         
         def validate():
-            nonlocal bestDownAcc, valDataset
+            nonlocal bestDownAcc
             results = {'algorithm': 'NeurASP', 'dataset': dataset_name, 'task': task,
                         'seed': seed, 'epoch': epochIdx, 'step': dataIdx + 1, 'batch_size': batch_size}
             print(f"\nEpoch {epochIdx}, step {dataIdx}:")
@@ -259,7 +264,6 @@ class NeurASP:
                 results[f'{m}_weight_decay'] = self.optimizers[m].param_groups[0]['weight_decay']
             if valDataset:
                 # Use validation set if it exists
-                valDataset = dataset[:int(len(dataset) * 0.1)]
                 downAcc, latentAcc = self.calculate_accuracies(valDataset, dmvpp, stableModelHandler, opt)
                 results['downstream_val_accuracy'] = downAcc
                 print(f"Downstream validation iteration {epochIdx * n + dataIdx}: "
@@ -384,8 +388,6 @@ class NeurASP:
                         m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
                         dmvpp.parameters[ruleIdx] = self.nnOutputs[m][t][b*self.e[m]+i]
                         if len(dmvpp.parameters[ruleIdx].size()) == 0:
-                            # Prediction is a single number, signifying probability of being true
-                            # We transform it into a vector of 2 numbers: prob of true and prob of false
                             dmvpp.parameters[ruleIdx] = torch.Tensor([dmvpp.parameters[ruleIdx],
                                                                     1 - dmvpp.parameters[ruleIdx]])
                     # Replace the parameters for normal prob. rules in the MVPP program with updated probabilities
@@ -406,9 +408,7 @@ class NeurASP:
                         row = rowOffsets[m][t] + b*self.e[m] + i
                         if gradients[ruleIdx].size() == self.nnGradients[m][row].size():
                             self.nnGradients[m][row] = -gradients[ruleIdx]
-                        else: # Handles binary n=1 cases
-                            # Neural net output shape does not match gradient shape
-                            # This is the case for binary predictions, so we only take the first entry of each gradient
+                        else: 
                             self.nnGradients[m][row] = -gradients[ruleIdx][0]
                 
                 
@@ -582,7 +582,6 @@ class NeurASP:
             self.nnMapping[func].to(self.device)
             latentAccuracies[func] = 0
             numLatentLabels[func] = 0
-
         with torch.no_grad():
             for data, obs in dataset:
                 for key in list(data.keys()):
@@ -590,7 +589,6 @@ class NeurASP:
                 if isinstance(obs, str):
                     obs = [obs]
                 numExamples += len(obs)
-
                 nnOutput = {}
                 for m in self.nnOutputs:
                     nnOutput[m] = {}
@@ -603,20 +601,17 @@ class NeurASP:
                             if dataTensor.ndim == 5:
                                 dataTensor = dataTensor.flatten(0, 1)
                             nnOutput[m][t] = self.nnMapping[m](dataTensor.to(self.device)).detach().to('cpu')
-
                             if m in data[t][1]:
                                 # There are latent labels for the m network, so we calculate the latent accuracy
                                 latentLabels = data[t][1][m]
                                 numLatentLabels[m] += latentLabels.numel()
                                 latentPreds = nnOutput[m][t].argmax(dim=1)
                                 latentAccuracies[m] += np.count_nonzero(latentLabels.reshape(latentPreds.shape) == latentPreds)
-
                         else:
                             dataTensor = data[t]
                             if dataTensor.ndim == 5:
                                 dataTensor = dataTensor.flatten(0, 1)
                             nnOutput[m][t] = self.nnMapping[m](dataTensor.to(self.device)).detach().to('cpu')
-
                 for b in range(len(obs)):
                     probs = []
                     for ruleIdx in range(self.mvpp['nnPrRuleNum']):
@@ -629,16 +624,15 @@ class NeurASP:
                         else:
                             probs.append(nnOutput[m][t][b*self.e[m]+i].argmax())
                     models = stableModelHandler.getOriginalStableModel(obs[b], dmvpp, opt=opt)
-
                     predictions = torch.stack([torch.as_tensor(prob, dtype=torch.long) for prob in probs])
                     models = models.reshape(-1, len(probs))
                     if (predictions == models).all(dim=1).any():
                         # The latent concept predictions form a valid model, hence the downstream prediction is correct
                         downstreamAccuracy += 1
-
         for m in latentAccuracies:
             if numLatentLabels[m] > 0:
                 latentAccuracies[m] /= numLatentLabels[m]
             else:
                 latentAccuracies[m] = 'unknown'
-        return downstreamAccuracy/numExamples, latentAccuracies
+        downstreamAccuracy /= numExamples
+        return downstreamAccuracy, latentAccuracies

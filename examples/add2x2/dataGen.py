@@ -21,7 +21,8 @@ class MNIST_Addition(Dataset):
 
     def __getitem__(self, index):
         i1, i2, i3, i4, r1, r2, c1, c2 = self.data[index]
-        return torch.cat((self.dataset[i1][0], self.dataset[i2][0], self.dataset[i3][0], self.dataset[i4][0]), 0).unsqueeze(1), r1, r2, c1, c2
+        _key = f'{i1}_{i2}_{i3}_{i4}'
+        return torch.cat((self.dataset[i1][0], self.dataset[i2][0], self.dataset[i3][0], self.dataset[i4][0]), 0).unsqueeze(1), r1, r2, c1, c2, _key
 
 transform = transforms.Compose([transforms.ToTensor(), transforms.Normalize((0.1307,), (0.3081, ))])
 
@@ -49,6 +50,6 @@ trainDataset = torch.utils.data.DataLoader(
     batch_size=BATCH_SIZE, 
     shuffle=True
 )
-for images, r1, r2, c1, c2 in trainDataset:
-    dataList.append({'i': images})
+for images, r1, r2, c1, c2, _key in trainDataset:
+    dataList.append({'i': images, '_key': _key})
     obsList.append([f':- not add2x2({r1},{r2},{c1},{c2}).' for r1, r2, c1, c2 in zip(r1, r2, c1, c2)])

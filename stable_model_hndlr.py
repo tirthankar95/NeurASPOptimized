@@ -45,12 +45,10 @@ class StableModelHandler:
         self.stableModels = {}
         self.inputStableModels = {}
         self.accuracy_to_remove = {
-            0.5:  0.01, # Remove at most 10% of the models
-            0.6:  0.02, # Remove at most 15% of the models
-            0.7:  0.03, # Remove at most 20% of the models
-            0.8:  0.04, # Remove at most 25% of the models
-            0.9:  0.05, # Remove at most 30% of the models
-            0.95: 0.06  # Remove at most 35% of the models
+            0.7:  0.01, # Remove at most 20% of the models
+            0.8:  0.01, # Remove at most 25% of the models
+            0.9:  0.02, # Remove at most 30% of the models
+            0.95: 0.03  # Remove at most 35% of the models
         }
         if not override and self._load():
             print("Using cached stable model file.")
@@ -109,14 +107,14 @@ class StableModelHandler:
             self.inputStableModels[key] = self._labelStableModels(obs, mvpp, opt=opt)
         return self.inputStableModels[key]
 
-
     def getOriginalStableModel(self, obs, mvpp=None, opt=False):
         """
-        Return the original (uncompacted) stable models for an observation. Used for accuracy evaluation.
-        The per-observation dictionary is never compacted, so it holds the originals.
+        Return the original stable models for one training example, without considering inputId.
+        The entry is keyed by obs. If it is missing, it is copied from the per-observation stable models.
         """
-        return self._labelStableModels(obs, mvpp, opt=opt)
-
+        if obs not in self.stableModels:
+            self.stableModels[obs] = self._labelStableModels(obs, mvpp, opt=opt)
+        return self.stableModels[obs]
 
     def _removalFraction(self, x_acc):
         """Fraction of models allowed to be removed for accuracy x_acc: the largest table entry <= x_acc, else 0."""

@@ -32,13 +32,12 @@ class Net(nn.Module):
 def testNN(model, testLoader, device):
     """
     Return a real number "accuracy" in [0,100] which counts 1 for each data instance; 
-           a real number "singleAccuracy" in [0,100] which counts 1 for each number in the label 
+        a real number "singleAccuracy" in [0,100] which counts 1 for each number in the label 
     @param model: a PyTorch model whose accuracy is to be checked 
     @oaram testLoader: a PyTorch dataLoader object, including (input, output) pairs for model
     """
     # set up testing mode
     model.eval()
-
     # check if total prediction is correct
     correct = 0
     total = 0
