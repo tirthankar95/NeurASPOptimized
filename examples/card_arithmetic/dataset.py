@@ -35,12 +35,15 @@ class CardArithmetic(Dataset):
         :return: Dictionary containing the input images and the downstream label
         """
         imgs = []
+        imgPaths = []
         img_idxs = self.data.iloc[index]
         for col_name, value in img_idxs.items():
             if col_name.startswith('card'):
                 # Load image corresponding to card index
-                img = io.read_image(self.image_dir + f"/{value}.jpg").float() / 255.0
+                path = self.image_dir + f"/{value}.jpg"
+                img = io.read_image(path).float() / 255.0
                 imgs.append(img)
+                imgPaths.append(path)
             if col_name == 'result':
                 label = value
-        return {'p': torch.stack(imgs)}, f':- not result({label}).'
+        return {'p': torch.stack(imgs), 'id': '|'.join(imgPaths)}, f':- not result({label}).'

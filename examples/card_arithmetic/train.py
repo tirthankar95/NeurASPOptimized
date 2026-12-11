@@ -26,6 +26,10 @@ parser.add_argument('--checkpoint_freq', type=int, default=100)
 parser.add_argument('--epochs', type=int, default=5)
 parser.add_argument('--seed', type=int)
 parser.add_argument('--cpu', action='store_true')
+parser.add_argument('--redux', action='store_true')
+parser.add_argument('--gradientType', type=str, default='semantic', 
+                    choices=['semantic', 'log_like', 'log_entropy'],
+                    help='Gradient computation method for learning')
 args = parser.parse_args()
 
 # Set or configure seed for reproducibility
@@ -59,9 +63,9 @@ neural_mapping = {'card': network}
 optimizers = {'card': torch.optim.Adam(network.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)}
 neurasp_obj = NeurASP(program, neural_mapping, optimizers, gpu=not args.cpu)
 
-stableModelHandler = StableModelHandler(task=f'card_{args.variant}')
+stableModelHandler = StableModelHandler(task=f'card_{args.variant}', override=False)
 neurasp_obj.learn(dataloader, args.epochs, stableModelHandler, lr=args.learning_rate, accStep = args.checkpoint_freq, seed = seed,
-                valDataset = val_dataloader, task = f'card_{args.variant}', bar=True)
+                valDataset = val_dataloader, task = f'card_{args.variant}', bar=True, reduxStep=args.redux, gradientType=args.gradientType)
 
 dmvpp = MVPP(neurasp_obj.mvpp['program'])
 down_acc, latent_accs = neurasp_obj.calculate_accuracies(test_dataloader, dmvpp, stableModelHandler)
