@@ -137,3 +137,4 @@ saved_models/
 neurasp.diff
 .vscode/
 results/
+*.pt

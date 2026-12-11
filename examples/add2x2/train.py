@@ -1,10 +1,13 @@
-import sys
 import argparse
+import sys
+
 sys.path.append('../../')
-import time
-import math
-import torch
 import logging
+import math
+import time
+
+import torch
+
 from examples.add2x2.dataGen import dataList, obsList, testLoader
 from examples.add2x2.network import Net
 from neurasp import NeurASP

@@ -1,8 +1,10 @@
 import argparse
 import logging
-import time
 import math
+import time
+
 import torch
+
 from examples.member3.dataGen import dataList, obsList, testLoader
 from examples.member3.network import Net
 from neurasp import NeurASP

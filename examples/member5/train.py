@@ -1,13 +1,14 @@
 import argparse
 import logging
-import time
 import math
+import time
+
 import torch
-from neurasp import NeurASP
-from stable_model_hndlr import StableModelHandler
+
 from examples.member5.dataGen import dataList, obsList, testLoader
 from examples.member5.network import Net
-
+from neurasp import NeurASP
+from stable_model_hndlr import StableModelHandler
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--accStep', type=int, default=0)

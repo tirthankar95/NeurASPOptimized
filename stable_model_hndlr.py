@@ -10,8 +10,9 @@ Both are cached in saved_models/{task}_stable_models.pkl so that
 training does not have to re-run clingo on every run.
 """
 import os
-import torch
 import pickle
+
+import torch
 
 
 class StableModelHandler:

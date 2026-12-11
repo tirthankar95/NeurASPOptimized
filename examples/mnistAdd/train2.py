@@ -1,17 +1,20 @@
 import os
 import sys
+
 sys.path.append('../../')
 
-import time
-import math
 import argparse
 import logging
+import math
+import time
+
 import torch
 import torchvision
-from neurasp import NeurASP
 from torch.utils.data import Dataset, Subset
 from torchvision.transforms import transforms
+
 from examples.mnistAdd.network import Net, testNN
+from neurasp import NeurASP
 from stable_model_hndlr import StableModelHandler
 
 dir_path = os.path.dirname(os.path.abspath(__file__))

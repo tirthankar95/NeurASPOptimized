@@ -1,12 +1,14 @@
-import time
-import math
 import argparse
 import logging
+import math
+import time
+
 import torch
-from examples.mnistAdd.dataGen import train_examples, make_batches, test_loader
+
+from examples.mnistAdd.dataGen import make_batches, test_loader, train_examples
 from examples.mnistAdd.network import Net
-from neurasp import NeurASP
 from mvpp import MVPP
+from neurasp import NeurASP
 from stable_model_hndlr import StableModelHandler
 
 parser = argparse.ArgumentParser()

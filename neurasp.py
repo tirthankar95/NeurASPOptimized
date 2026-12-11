@@ -2,11 +2,12 @@ import json
 import os
 import re
 import sys
-import torch
 import clingo
 import numpy as np
+import torch
 from tqdm import tqdm
 from mvpp import MVPP
+from torch.utils.data import DataLoader, Subset
 
 
 class NeurASP:
@@ -163,9 +164,7 @@ class NeurASP:
         clingo_control.add('base', [], asp_with_facts)
         clingo_control.ground([('base', [])])
         result = clingo_control.solve()
-        if str(result) == 'SAT':
-            return True
-        return False
+        return str(result) == 'SAT'
 
     def infer(self, dataDic, obs='', mvpp='', postProcessing=None):
         """
@@ -247,10 +246,17 @@ class NeurASP:
         else:
             batch_size = 'unknown'
 
-        if valDataset:
+        if valDataset and isinstance(dataset, DataLoader):
+            # A DataLoader yields batches and cannot be indexed, so it cannot be split here;
+            # its validation set is the valDataset passed in, which is used as-is
+            pass
+        elif valDataset:
             # 90/10 split: the first 10% is held out for validation and is not trained on
             splitIdx = int(len(dataset) * 0.1)
-            valDataset, dataset = dataset[:splitIdx], dataset[splitIdx:]
+            if isinstance(dataset, list):
+                valDataset, dataset = dataset[:splitIdx], dataset[splitIdx:]
+            else:
+                valDataset, dataset = Subset(dataset, range(splitIdx)), Subset(dataset, range(splitIdx, len(dataset)))
 
         x_acc, bestDownAcc = 0, 0
         
@@ -404,7 +410,7 @@ class NeurASP:
                     gradients = dmvpp.mvppLearn(models, type=gradientType)
                     # Update parameters in neural networks
                     for ruleIdx in range(self.mvpp['nnPrRuleNum']):
-                        m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
+                        m, i, t, _ = self.mvpp['nnProb'][ruleIdx][0]
                         row = rowOffsets[m][t] + b*self.e[m] + i
                         if gradients[ruleIdx].size() == self.nnGradients[m][row].size():
                             self.nnGradients[m][row] = -gradients[ruleIdx]
@@ -615,7 +621,7 @@ class NeurASP:
                 for b in range(len(obs)):
                     probs = []
                     for ruleIdx in range(self.mvpp['nnPrRuleNum']):
-                        m, i, t, j = self.mvpp['nnProb'][ruleIdx][0]
+                        m, i, t, _ = self.mvpp['nnProb'][ruleIdx][0]
                         dmvpp.parameters[ruleIdx] = nnOutput[m][t][b*self.e[m]+i]
                         if len(dmvpp.parameters[ruleIdx].size()) == 0:
                             dmvpp.parameters[ruleIdx] = torch.Tensor([dmvpp.parameters[ruleIdx],

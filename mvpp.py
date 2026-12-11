@@ -337,7 +337,7 @@ class MVPP:
 
     def mvppLearnRuleSemantic(self, models, probs, num_out):
         net_confs = torch.stack(self.parameters) # K x R -> From model.
-        num_rules, actual_num_out = net_confs.shape
+        num_rules, _ = net_confs.shape
         denominator = probs.sum()
         if denominator.abs().item() <= torch.finfo(net_confs.dtype).tiny:
             return net_confs.new_zeros((num_rules, num_out))
@@ -428,9 +428,8 @@ class MVPP:
             iteration += 1
             if maxdif > thres:
                 check_continue = True
-            if max_iter is not None:
-                if iteration > max_iter:
-                    check_continue = False
+            if max_iter is not None and iteration > max_iter:
+                check_continue = False
         print(f"\nFinal parameters: {self.parameters}")
 
     ##############################
@@ -572,8 +571,7 @@ class MVPP:
             iteration += 1
             if dif > thres:
                 check_continue = True
-            if max_iter is not None:
-                if iteration > max_iter:
-                    check_continue = False
+            if max_iter is not None and iteration > max_iter:
+                check_continue = False
 
         print(f"\nFinal parameters: {self.parameters}")
