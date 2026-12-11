@@ -8,7 +8,6 @@ current_dir = os.path.dirname(os.path.abspath(__file__))
 
 
 class CardArithmetic(Dataset):
-
     def __init__(self, image_dir, variant='sum_2', train_val_test='train'):
         """
         Initialize Card arithmetic dataset by loading image and task data.
@@ -17,11 +16,9 @@ class CardArithmetic(Dataset):
         :param train_val_test: String indicating whether to load the train, validation or test data
         """
         if train_val_test == 'val':
-            # Val data uses train images
             self.image_dir = f'{image_dir}/train'
         else:
             self.image_dir = f'{image_dir}/{train_val_test}'
-
         self.data = pd.read_csv(current_dir + f"/data/card_{variant}_{train_val_test}.csv")
 
     def __len__(self):
