@@ -136,3 +136,4 @@ saved_models/
 .DS_Store
 neurasp.diff
 .vscode/
+results/
